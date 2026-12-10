@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../api.js';
+import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow } from '../util.js';
+import AddFood from './AddFood.jsx';
+import EditEntry from './EditEntry.jsx';
+import Ring from './Ring.jsx';
+
+function MacroBar({ label, value, target, className }) {
+  const pct = target ? Math.min(100, (value / target) * 100) : 0;
+  return (
+    <div className="macro">
+      <div className="macro-head">
+        <span>{label}</span>
+        <span className="muted">
+          {fmt(value)} / {fmt(target)} g
+        </span>
+      </div>
+      <div className="bar">
+        <div className={`bar-fill ${className}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export default function Today({ aiEnabled }) {
+  const [date, setDate] = useState(isoDate());
+  const [day, setDay] = useState(null);
+  const [adding, setAdding] = useState(null); // { meal, mode }
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    try {
+      setDay(await api.get(`/day/${date}`));
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  }, [date]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const t = day?.targets;
+  const totals = day?.totals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  const remaining = t ? t.kcal - totals.kcal : 0;
+
+  return (
+    <>
+      <header className="top daynav">
+        <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Vorheriger Tag">
+          ‹
+        </button>
+        <button className="day-title" onClick={() => setDate(isoDate())}>
+          {formatDay(date)}
+        </button>
+        <button className="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Nächster Tag">
+          ›
+        </button>
+      </header>
+
+      {error && <p className="error">{error}</p>}
+
+      {t && (
+        <section className="card summary">
+          <Ring value={totals.kcal} target={t.kcal}>
+            <strong className={remaining < 0 ? 'over' : ''}>{fmt(Math.abs(remaining))}</strong>
+            <span className="muted">{remaining < 0 ? 'kcal zu viel' : 'kcal übrig'}</span>
+          </Ring>
+          <div className="summary-side">
+            <div className="kcal-line">
+              <span className="muted">Gegessen</span>
+              <strong>{fmt(totals.kcal)}</strong>
+            </div>
+            <div className="kcal-line">
+              <span className="muted">Ziel</span>
+              <strong>{fmt(t.kcal)}</strong>
+            </div>
+            <MacroBar label="Eiweiß" value={totals.protein} target={t.protein} className="protein" />
+            <MacroBar label="Kohlenhydrate" value={totals.carbs} target={t.carbs} className="carbs" />
+            <MacroBar label="Fett" value={totals.fat} target={t.fat} className="fat" />
+          </div>
+        </section>
+      )}
+
+      {aiEnabled && (
+        <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
+          ✨ Was hast du gegessen? Einfach beschreiben…
+        </button>
+      )}
+
+      {MEALS.map((m) => {
+        const entries = day?.entries.filter((e) => e.meal === m.id) ?? [];
+        const kcal = entries.reduce((s, e) => s + e.kcal, 0);
+        return (
+          <section key={m.id} className="card meal">
+            <div className="meal-head">
+              <h2>
+                <span aria-hidden>{m.icon}</span> {m.label}
+              </h2>
+              <span className="muted">{fmt(kcal)} kcal</span>
+              <button className="add" onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
+                +
+              </button>
+            </div>
+            {entries.map((e) => (
+              <button key={e.id} className="entry" onClick={() => setEditing(e)}>
+                <div className="entry-main">
+                  <span className="entry-name">
+                    {e.name}
+                    {e.source === 'ai' && <span className="badge">KI</span>}
+                  </span>
+                  <span className="muted small">
+                    {[e.brand, e.amount_g ? `${fmt(e.amount_g)} g` : null].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+                <span className="entry-kcal">{fmt(e.kcal)}</span>
+              </button>
+            ))}
+          </section>
+        );
+      })}
+
+      {adding && (
+        <AddFood
+          date={date}
+          meal={adding.meal}
+          initialMode={adding.mode}
+          aiEnabled={aiEnabled}
+          onClose={() => setAdding(null)}
+          onAdded={() => {
+            setAdding(null);
+            load();
+          }}
+        />
+      )}
+      {editing && (
+        <EditEntry
+          entry={editing}
+          onClose={() => setEditing(null)}
+          onChanged={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
+    </>
+  );
+}

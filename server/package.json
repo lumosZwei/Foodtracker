@@ -1,0 +1,14 @@
+{
+  "name": "bissen-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=../.env --no-warnings=ExperimentalWarning src/index.js",
+    "dev": "node --env-file-if-exists=../.env --no-warnings=ExperimentalWarning --watch src/index.js",
+    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.14.0",
+    "hono": "^4.7.0"
+  }
+}

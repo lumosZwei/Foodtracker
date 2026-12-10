@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from 'react';
+import { BarcodeDetector as ZXingDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
+import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+
+// WASM-Datei selbst ausliefern statt vom CDN zu laden (funktioniert auch offline auf dem Pi)
+prepareZXingModule({
+  overrides: {
+    locateFile: (path, prefix) => (path.endsWith('.wasm') ? wasmUrl : prefix + path),
+  },
+});
+
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+
+async function createDetector() {
+  if ('BarcodeDetector' in window) {
+    try {
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      if (FORMATS.some((f) => supported.includes(f))) return new window.BarcodeDetector({ formats: FORMATS });
+    } catch {
+      /* auf ZXing ausweichen */
+    }
+  }
+  return new ZXingDetector({ formats: FORMATS });
+}
+
+export default function Scanner({ onDetected }) {
+  const videoRef = useRef(null);
+  const [error, setError] = useState(null);
+  const [manual, setManual] = useState('');
+  const onDetectedRef = useRef(onDetected);
+  onDetectedRef.current = onDetected;
+
+  useEffect(() => {
+    let stream;
+    let stopped = false;
+    let timer;
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        });
+        if (stopped) return;
+        const video = videoRef.current;
+        video.srcObject = stream;
+        await video.play();
+        const detector = await createDetector();
+        const tick = async () => {
+          if (stopped) return;
+          try {
+            if (video.readyState >= 2) {
+              const codes = await detector.detect(video);
+              const code = codes.find((c) => /^\d{8,14}$/.test(c.rawValue));
+              if (code) {
+                stopped = true;
+                navigator.vibrate?.(60);
+                onDetectedRef.current(code.rawValue);
+                return;
+              }
+            }
+          } catch {
+            /* einzelner Frame fehlgeschlagen */
+          }
+          timer = setTimeout(tick, 250);
+        };
+        tick();
+      } catch (err) {
+        setError(
+          err.name === 'NotAllowedError'
+            ? 'Kamerazugriff verweigert. Erlaube die Kamera in den Browser-Einstellungen.'
+            : `Kamera nicht verfügbar (${err.message}). Die Kamera braucht HTTPS.`
+        );
+      }
+    })();
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  return (
+    <div className="scanner">
+      {error ? <p className="error">{error}</p> : <video ref={videoRef} playsInline muted />}
+      <form
+        className="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (/^\d{6,14}$/.test(manual)) onDetected(manual);
+        }}
+      >
+        <input inputMode="numeric" placeholder="Barcode eintippen" value={manual} onChange={(e) => setManual(e.target.value.replace(/\D/g, ''))} />
+        <button className="secondary">Suchen</button>
+      </form>
+    </div>
+  );
+}
