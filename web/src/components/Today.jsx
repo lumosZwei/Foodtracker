@@ -6,6 +6,7 @@ import EditEntry from './EditEntry.jsx';
 import Ring from './Ring.jsx';
 import { Crest, MascotSays } from './Mascot.jsx';
 import { mascotMessage } from '../tips.js';
+import { speechSupported } from '../useSpeech.js';
 
 function MacroBar({ label, value, target, className }) {
   const pct = target ? Math.min(100, (value / target) * 100) : 0;
@@ -105,9 +106,16 @@ export default function Today({ aiEnabled }) {
       })()}
 
       {aiEnabled && (
-        <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
-          ✨ Was hast du gegessen? Einfach beschreiben…
-        </button>
+        <div className="ai-quick-row">
+          <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
+            ✨ Was hast du gegessen? Einfach beschreiben…
+          </button>
+          {speechSupported && (
+            <button className="mic big" onClick={() => setAdding({ meal: mealForNow(), mode: 'voice' })} aria-label="Mahlzeit einsprechen">
+              🎤
+            </button>
+          )}
+        </div>
       )}
 
       {MEALS.map((m) => {

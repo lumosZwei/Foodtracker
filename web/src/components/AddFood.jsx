@@ -4,6 +4,7 @@ import { MEALS, fmt, scale } from '../util.js';
 import Scanner from './Scanner.jsx';
 import Sheet from './Sheet.jsx';
 import { Mascot, MascotSays } from './Mascot.jsx';
+import { useSpeech } from '../useSpeech.js';
 
 /** Menge wählen und Lebensmittel (Werte pro 100 g) eintragen */
 function PortionPicker({ food, onBack, onAdd }) {
@@ -184,19 +185,33 @@ function ScanTab({ onPick }) {
   );
 }
 
-function AiTab({ meal, setMeal, onAddMany }) {
+function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
   const [text, setText] = useState('');
   const [items, setItems] = useState(null);
   const [note, setNote] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const speech = useSpeech({
+    onFinal: (spoken) => {
+      // Gesprochenes an vorhandenen Text anhängen und direkt schätzen lassen
+      const full = [text.trim(), spoken].filter(Boolean).join(', ');
+      setText(full);
+      analyse(null, full);
+    },
+  });
 
-  async function analyse(e) {
-    e.preventDefault();
+  useEffect(() => {
+    if (autoListen && speech.supported) speech.start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function analyse(e, input = text) {
+    e?.preventDefault();
+    if (!input.trim()) return;
     setLoading(true);
     setError(null);
     try {
-      const r = await api.post('/ai/parse', { text });
+      const r = await api.post('/ai/parse', { text: input });
       setItems(r.items.map((i) => ({ ...i, keep: true })));
       setNote(r.note);
       if (r.meal) setMeal(r.meal);
@@ -233,11 +248,20 @@ function AiTab({ meal, setMeal, onAddMany }) {
 
   return (
     <>
-      {!items && !loading && (
-        <MascotSays mood="normal" size={64} bounce={false}>
-          Beschreib mir einfach, was du gegessen hast. Ich schätze die Nährwerte!
+      {speech.listening ? (
+        <MascotSays mood="wow" size={64}>
+          Ich höre zu… 👂
+          <span className="bubble-extra">{speech.transcript || 'z. B. „Käsebrot mit Gouda und ein Glas Milch“'}</span>
         </MascotSays>
+      ) : (
+        !items &&
+        !loading && (
+          <MascotSays mood="normal" size={64} bounce={false}>
+            Beschreib mir, was du gegessen hast, oder tipp aufs 🎤 und sag es mir einfach!
+          </MascotSays>
+        )
       )}
+      {speech.error && <p className="error">{speech.error}</p>}
       {loading && (
         <div className="thinking">
           <Mascot mood="wow" size={64} bounce />
@@ -245,14 +269,27 @@ function AiTab({ meal, setMeal, onAddMany }) {
         </div>
       )}
       <form onSubmit={analyse} className="ai-form">
-        <textarea
-          rows={3}
-          placeholder="z. B. 2 Brötchen mit Butter und Gouda, dazu ein Cappuccino"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          autoFocus
-        />
-        <button className="primary wide" disabled={loading || !text.trim()}>
+        <div className="ai-input">
+          <textarea
+            rows={3}
+            placeholder="z. B. 2 Brötchen mit Butter und Gouda, dazu ein Cappuccino"
+            value={speech.listening ? speech.transcript : text}
+            onChange={(e) => setText(e.target.value)}
+            readOnly={speech.listening}
+            autoFocus={!autoListen}
+          />
+          {speech.supported && (
+            <button
+              type="button"
+              className={`mic ${speech.listening ? 'on' : ''}`}
+              onClick={speech.listening ? speech.stop : speech.start}
+              aria-label={speech.listening ? 'Aufnahme stoppen' : 'Spracheingabe starten'}
+            >
+              {speech.listening ? '■' : '🎤'}
+            </button>
+          )}
+        </div>
+        <button className="primary wide" disabled={loading || speech.listening || !text.trim()}>
           {loading ? 'Schätze…' : '✨ Nährwerte schätzen'}
         </button>
       </form>
@@ -379,7 +416,7 @@ function MealSelect({ meal, setMeal }) {
 }
 
 export default function AddFood({ date, meal: initialMeal, initialMode = 'search', aiEnabled, onClose, onAdded }) {
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useState(initialMode === 'voice' ? 'ai' : initialMode);
   const [meal, setMeal] = useState(initialMeal);
   const [picked, setPicked] = useState(null);
   const [error, setError] = useState(null);
@@ -433,7 +470,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
             />
           )}
           {mode === 'scan' && <ScanTab onPick={setPicked} />}
-          {mode === 'ai' && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} />}
+          {mode === 'ai' && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} autoListen={initialMode === 'voice'} />}
           {mode === 'manual' && <ManualTab onAdd={(e) => save([e])} />}
         </>
       )}

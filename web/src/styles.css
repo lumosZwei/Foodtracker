@@ -233,3 +233,21 @@ summary { cursor: pointer; color: var(--accent); }
 .ring-bg { stroke: var(--accent-soft); }
 .kcal-bar { background: var(--sun); }
 .chart .line { stroke-width: 3.5; }
+
+/* --- Spracheingabe --- */
+.ai-quick-row { display: flex; gap: 10px; align-items: stretch; margin-bottom: 14px; }
+.ai-quick-row .ai-quick { margin-bottom: 0; flex: 1; }
+.ai-input { position: relative; }
+.ai-input textarea { padding-right: 60px; }
+.mic {
+  width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 1.3rem;
+  box-shadow: 0 4px 0 var(--accent-dark); display: grid; place-items: center; flex-shrink: 0;
+}
+.mic:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dark); }
+.ai-input .mic { position: absolute; right: 8px; bottom: 12px; }
+.mic.big { width: 64px; height: auto; border-radius: var(--radius); font-size: 1.6rem; }
+.mic.on { background: var(--danger); box-shadow: 0 4px 0 #b3363a; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 4px 0 #b3363a, 0 0 0 0 rgb(229 72 77 / 0.45); }
+  50% { box-shadow: 0 4px 0 #b3363a, 0 0 0 12px rgb(229 72 77 / 0); }
+}
