@@ -251,3 +251,11 @@ summary { cursor: pointer; color: var(--accent); }
   0%, 100% { box-shadow: 0 4px 0 #b3363a, 0 0 0 0 rgb(229 72 77 / 0.45); }
   50% { box-shadow: 0 4px 0 #b3363a, 0 0 0 12px rgb(229 72 77 / 0); }
 }
+
+/* Auf Tablet/Desktop: Fenster mittig statt am unteren Rand */
+@media (min-width: 640px) {
+  .sheet-backdrop { align-items: center; padding: 24px; }
+  .sheet { border-radius: 26px; max-height: min(86dvh, 820px); border: 2px solid var(--edge); box-shadow: 0 6px 0 var(--edge), 0 24px 60px rgb(0 0 0 / 0.18); animation: popin 0.2s ease-out; }
+  .sheet-body { padding-bottom: 22px; }
+}
+@keyframes popin { from { transform: scale(0.95); opacity: 0; } }
