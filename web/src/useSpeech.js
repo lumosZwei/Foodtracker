@@ -6,13 +6,47 @@ const Recognition = typeof window !== 'undefined' ? window.SpeechRecognition || 
 
 export const speechSupported = !!Recognition;
 
+// Nach so viel Stille wird die Aufnahme automatisch beendet
+const SILENCE_MS = 2200;
+// Spätestens nach dieser Zeit ist Schluss
+const MAX_MS = 30000;
+
 const ERRORS = {
-  'not-allowed': 'Mikrofon-Zugriff verweigert. Erlaube das Mikrofon in den Browser-Einstellungen.',
+  'not-allowed': 'Mikrofon-Zugriff verweigert. Klick auf das Schloss-Symbol in der Adresszeile und erlaube das Mikrofon.',
   'service-not-allowed': 'Spracherkennung ist in diesem Browser blockiert.',
   'no-speech': 'Ich hab nichts gehört. Versuch es nochmal!',
   'audio-capture': 'Kein Mikrofon gefunden.',
-  network: 'Spracherkennung braucht eine Internetverbindung.',
+  network:
+    'Der Spracherkennungs-Dienst des Browsers ist nicht erreichbar. In eingebetteten Browsern (z. B. App-Fenstern) und manchen Chromium-Varianten fehlt er. Öffne die App in Google Chrome oder Safari, oder diktiere über die Tastatur (Mac: zweimal Fn drücken).',
+  'language-not-supported': 'Deutsch wird von der Spracherkennung dieses Browsers nicht unterstützt.',
 };
+
+/**
+ * Baut den Text aus allen Ergebnissen neu auf. Manche Browser (v. a. Chrome auf Android)
+ * liefern jedes Teilergebnis kumulativ, also "Käse", "Käsebrot", "Käsebrot mit Käse".
+ * Ein Teil, der mit dem vorherigen beginnt, ersetzt diesen deshalb statt ihn zu verdoppeln.
+ */
+export function buildTranscript(results) {
+  const finals = [];
+  let interim = '';
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    const t = (r[0]?.transcript || '').trim();
+    if (!t) continue;
+    if (r.isFinal) {
+      const prev = finals.at(-1);
+      if (prev && t.toLowerCase().startsWith(prev.toLowerCase())) finals[finals.length - 1] = t;
+      else if (!prev || !prev.toLowerCase().endsWith(t.toLowerCase())) finals.push(t);
+    } else {
+      interim = t;
+    }
+  }
+  const final = finals.join(' ');
+  if (interim && final && interim.toLowerCase().startsWith(final.toLowerCase())) {
+    return { final, full: interim };
+  }
+  return { final, full: [final, interim].filter(Boolean).join(' ') };
+}
 
 /**
  * @param {object} opts
@@ -23,44 +57,75 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState(null);
   const recRef = useRef(null);
-  const finalRef = useRef('');
+  const textRef = useRef('');
+  const timers = useRef({});
   const onFinalRef = useRef(onFinal);
   onFinalRef.current = onFinal;
 
-  const stop = useCallback(() => recRef.current?.stop(), []);
+  const clearTimers = () => {
+    clearTimeout(timers.current.silence);
+    clearTimeout(timers.current.max);
+  };
+
+  const stop = useCallback(() => {
+    clearTimers();
+    recRef.current?.stop();
+  }, []);
 
   const start = useCallback(() => {
     if (!Recognition) {
-      setError('Dein Browser kann keine Spracherkennung. Nutze das Mikrofon deiner Handy-Tastatur.');
+      setError('Dein Browser kann keine Spracherkennung. Nutze Chrome, Edge oder Safari, oder das Mikrofon deiner Handy-Tastatur.');
       return;
     }
-    recRef.current?.abort();
+    if (recRef.current) return; // läuft schon
     const rec = new Recognition();
     rec.lang = lang;
     rec.interimResults = true;
-    rec.continuous = false; // endet automatisch nach einer Sprechpause
+    rec.continuous = true; // nicht bei der ersten kurzen Pause abbrechen, wir beenden selbst nach Stille
     rec.maxAlternatives = 1;
-    finalRef.current = '';
+    textRef.current = '';
     setTranscript('');
     setError(null);
 
+    const armSilence = () => {
+      clearTimeout(timers.current.silence);
+      timers.current.silence = setTimeout(() => rec.stop(), SILENCE_MS);
+    };
+
+    let startedAt = 0;
+    let lastError = null;
+    rec.onstart = () => {
+      startedAt = Date.now();
+      armSilence();
+      timers.current.max = setTimeout(() => rec.stop(), MAX_MS);
+    };
     rec.onresult = (e) => {
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) finalRef.current += r[0].transcript;
-        else interim += r[0].transcript;
-      }
-      setTranscript((finalRef.current + interim).trim());
+      const { final, full } = buildTranscript(e.results);
+      // Zwischenergebnisse zählen auch, falls der Browser beim Stoppen nichts mehr finalisiert
+      textRef.current = full || final;
+      setTranscript(full);
+      armSilence();
     };
     rec.onerror = (e) => {
-      if (e.error !== 'aborted') setError(ERRORS[e.error] || `Spracherkennung fehlgeschlagen (${e.error}).`);
+      lastError = e.error;
+      console.warn('[Bissen] Spracherkennung-Fehler:', e.error, e.message);
+      if (e.error === 'aborted') return;
+      if (e.error === 'no-speech' && textRef.current) return;
+      setError(ERRORS[e.error] || `Spracherkennung fehlgeschlagen (${e.error}).`);
     };
     rec.onend = () => {
+      clearTimers();
       setListening(false);
+      if (recRef.current !== rec) return; // abgebrochen
       recRef.current = null;
-      const text = finalRef.current.trim();
+      const text = textRef.current.trim();
       if (text) onFinalRef.current?.(text);
+      else if (!lastError && (!startedAt || Date.now() - startedAt < 1500)) {
+        // Browser hat sofort und ohne Fehler aufgehört: typisch für Browser ohne funktionierende Spracherkennung
+        setError(
+          'Die Aufnahme wurde vom Browser sofort beendet. Das passiert z. B. in eingebetteten Browsern oder Chromium-Varianten ohne Google-Spracherkennung. Öffne die App in Google Chrome oder Safari, oder diktiere über die Tastatur (Mac: zweimal Fn drücken).'
+        );
+      }
     };
 
     recRef.current = rec;
@@ -69,11 +134,20 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
       setListening(true);
       navigator.vibrate?.(30);
     } catch (err) {
-      setError(err.message);
+      recRef.current = null;
+      setError(`Mikrofon konnte nicht starten: ${err.message}`);
     }
   }, [lang]);
 
-  useEffect(() => () => recRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      clearTimers();
+      const rec = recRef.current;
+      recRef.current = null; // onend soll nach dem Schließen nichts mehr auslösen
+      rec?.abort();
+    },
+    []
+  );
 
   return { supported: speechSupported, listening, transcript, error, start, stop };
 }
