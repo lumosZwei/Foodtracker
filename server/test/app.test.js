@@ -135,3 +135,14 @@ test('KI-Antwort wird bereinigt', () => {
   assert.equal(items[0].protein, 0);
   assert.equal(items[0].confidence, 'medium');
 });
+
+test('Serie (Tage in Folge)', async () => {
+  const { req } = setup();
+  const add = (date) => req('/api/entries', { method: 'POST', body: { date, meal: 'snack', name: 'Apfel', kcal: 50 } });
+  for (const d of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-05']) await add(d);
+  // heute (10.) noch leer: Serie zählt bis gestern
+  assert.equal((await (await req('/api/day/2026-12-10')).json()).streak, 3);
+  await add('2026-12-10');
+  assert.equal((await (await req('/api/day/2026-12-10')).json()).streak, 4);
+  assert.equal((await (await req('/api/day/2026-12-12')).json()).streak, 0);
+});

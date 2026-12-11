@@ -4,6 +4,7 @@ import Today from './components/Today.jsx';
 import Progress from './components/Progress.jsx';
 import Profile from './components/Profile.jsx';
 import Login from './components/Login.jsx';
+import { MascotSays } from './components/Mascot.jsx';
 
 const TABS = [
   { id: 'today', label: 'Tagebuch', icon: '📒' },
@@ -32,16 +33,19 @@ export default function App() {
   }, []);
 
   if (error) return <div className="center-screen error">Server nicht erreichbar: {error}</div>;
-  if (!session) return <div className="center-screen muted">Lädt…</div>;
+  if (!session) return <div className="center-screen muted">Krümel wacht auf…</div>;
   if (!session.authenticated) return <Login onLogin={load} />;
   if (!profile) return <div className="center-screen muted">Lädt…</div>;
 
   if (!profile.configured) {
     return (
       <main className="app">
-        <header className="top">
-          <h1>Willkommen bei Bissen</h1>
-          <p className="muted">Erzähl kurz etwas über dich, dann berechne ich dein Kalorienziel.</p>
+        <header className="top onboarding">
+          <h1>Willkommen bei Bissen!</h1>
+          <MascotSays mood="happy" size={110}>
+            Hallo, ich bin <strong>Krümel</strong>! 🐹 Ich helfe dir, den Überblick über dein Essen zu behalten. Erzähl mir kurz etwas über
+            dich, dann rechne ich dein Tagesziel aus.
+          </MascotSays>
         </header>
         <Profile data={profile} onSaved={setProfile} onboarding />
       </main>

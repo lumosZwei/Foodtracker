@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
+import { Crest } from './Mascot.jsx';
 
 export default function Login({ onLogin }) {
   const [password, setPassword] = useState('');
@@ -17,8 +18,8 @@ export default function Login({ onLogin }) {
 
   return (
     <form className="center-screen login" onSubmit={submit}>
-      <img src="/icon.svg" alt="" width="72" height="72" />
-      <h1>Bissen</h1>
+      <Crest size={150} />
+      <p className="muted">Krümel bewacht deinen Vorrat. Passwort, bitte!</p>
       <input type="password" placeholder="Passwort" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
       {error && <p className="error">{error}</p>}
       <button className="primary">Anmelden</button>

@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { addDays, fmt, isoDate } from '../util.js';
+import { MascotSays } from './Mascot.jsx';
 
 function LineChart({ points, height = 160 }) {
-  if (points.length < 2) return <p className="muted">Trag mindestens zwei Gewichte ein, dann siehst du hier den Verlauf.</p>;
+  if (points.length < 2)
+    return (
+      <MascotSays mood="normal" size={60} bounce={false}>
+        Trag mindestens zwei Gewichte ein, dann male ich dir hier eine Kurve.
+      </MascotSays>
+    );
   const w = 320;
   const pad = 24;
   const ys = points.map((p) => p.kg);

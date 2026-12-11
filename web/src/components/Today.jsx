@@ -4,6 +4,8 @@ import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow } from '../util.js'
 import AddFood from './AddFood.jsx';
 import EditEntry from './EditEntry.jsx';
 import Ring from './Ring.jsx';
+import { Crest, MascotSays } from './Mascot.jsx';
+import { mascotMessage } from '../tips.js';
 
 function MacroBar({ label, value, target, className }) {
   const pct = target ? Math.min(100, (value / target) * 100) : 0;
@@ -48,16 +50,22 @@ export default function Today({ aiEnabled }) {
 
   return (
     <>
-      <header className="top daynav">
-        <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Vorheriger Tag">
-          ‹
-        </button>
-        <button className="day-title" onClick={() => setDate(isoDate())}>
-          {formatDay(date)}
-        </button>
-        <button className="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Nächster Tag">
-          ›
-        </button>
+      <header className="top brandbar">
+        <Crest size={44} />
+        <div className="daynav">
+          <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Vorheriger Tag">
+            ‹
+          </button>
+          <button className="day-title" onClick={() => setDate(isoDate())}>
+            {formatDay(date)}
+          </button>
+          <button className="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Nächster Tag">
+            ›
+          </button>
+        </div>
+        <span className={`streak ${day?.streak ? '' : 'zero'}`} title="Tage in Folge eingetragen">
+          🌰 {day?.streak ?? 0}
+        </span>
       </header>
 
       {error && <p className="error">{error}</p>}
@@ -84,6 +92,18 @@ export default function Today({ aiEnabled }) {
         </section>
       )}
 
+      {day && t && (() => {
+        const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate() });
+        return (
+          <MascotSays key={msg.mood + msg.text} mood={msg.mood}>
+            {msg.text}
+            {day.streak >= 2 && date === isoDate() && (
+              <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
+            )}
+          </MascotSays>
+        );
+      })()}
+
       {aiEnabled && (
         <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
           ✨ Was hast du gegessen? Einfach beschreiben…
@@ -104,6 +124,7 @@ export default function Today({ aiEnabled }) {
                 +
               </button>
             </div>
+            {entries.length === 0 && <p className="meal-empty">Noch nichts hier. Tipp auf + zum Hinzufügen.</p>}
             {entries.map((e) => (
               <button key={e.id} className="entry" onClick={() => setEditing(e)}>
                 <div className="entry-main">

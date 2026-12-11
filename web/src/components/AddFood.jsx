@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { MEALS, fmt, scale } from '../util.js';
 import Scanner from './Scanner.jsx';
 import Sheet from './Sheet.jsx';
+import { Mascot, MascotSays } from './Mascot.jsx';
 
 /** Menge wählen und Lebensmittel (Werte pro 100 g) eintragen */
 function PortionPicker({ food, onBack, onAdd }) {
@@ -132,7 +133,11 @@ function SearchTab({ onPick }) {
       {results && (
         <>
           <h4 className="list-title">Open Food Facts</h4>
-          {results.length === 0 && <p className="muted">Nichts gefunden. Probier die KI-Eingabe oder trag es manuell ein.</p>}
+          {results.length === 0 && (
+            <MascotSays mood="wow" size={60} bounce={false}>
+              Hmm, das kenne ich nicht. Probier die KI-Eingabe oder trag es manuell ein.
+            </MascotSays>
+          )}
           <ul className="list">
             {results.map((f, i) => (
               <li key={`${f.barcode}-${i}`}>
@@ -228,6 +233,17 @@ function AiTab({ meal, setMeal, onAddMany }) {
 
   return (
     <>
+      {!items && !loading && (
+        <MascotSays mood="normal" size={64} bounce={false}>
+          Beschreib mir einfach, was du gegessen hast. Ich schätze die Nährwerte!
+        </MascotSays>
+      )}
+      {loading && (
+        <div className="thinking">
+          <Mascot mood="wow" size={64} bounce />
+          <span>Krümel rechnet nach…</span>
+        </div>
+      )}
       <form onSubmit={analyse} className="ai-form">
         <textarea
           rows={3}

@@ -7,6 +7,27 @@ import { searchProducts, getProduct } from './off.js';
 import { parseMealText, AiError } from './ai.js';
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+function shiftDate(iso, days) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Tage in Folge mit mindestens einem Eintrag, bis einschließlich `date`.
+ *  Ist `date` selbst noch leer, zählt die Serie bis gestern (sie ist dann noch nicht gerissen). */
+export function computeStreak(db, date) {
+  const dates = new Set(
+    db.prepare('SELECT DISTINCT date FROM entries WHERE date <= ? ORDER BY date DESC LIMIT 400').all(date).map((r) => r.date)
+  );
+  let d = dates.has(date) ? date : shiftDate(date, -1);
+  let n = 0;
+  while (dates.has(d)) {
+    n++;
+    d = shiftDate(d, -1);
+  }
+  return n;
+}
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function authToken(password) {
@@ -118,7 +139,7 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
     if (!DATE_RE.test(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
     const entries = db.prepare('SELECT * FROM entries WHERE date = ? ORDER BY id').all(date);
     const profile = { ...DEFAULT_PROFILE, ...getSetting(db, 'profile', {}) };
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile) });
+    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak: computeStreak(db, date) });
   });
 
   app.post('/api/entries', async (c) => {
