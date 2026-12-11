@@ -1,8 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { nodeStore } from './store.js';
+import { SCHEMA_VERSION, TABLES, INDEXES } from './schema.js';
 
-const SCHEMA_VERSION = 2;
+export { adoptLegacyData, getSetting, setSetting } from './schema.js';
+
 
 export function openDb(dataDir) {
   let file = ':memory:';
@@ -14,74 +17,18 @@ export function openDb(dataDir) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
-
-    CREATE TABLE IF NOT EXISTS settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      display_name TEXT,
-      password_hash TEXT NOT NULL,
-      is_admin INTEGER NOT NULL DEFAULT 0,
-      profile TEXT,                       -- JSON: Körperdaten & Ziele
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      expires_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS entries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      date TEXT NOT NULL,              -- YYYY-MM-DD
-      meal TEXT NOT NULL,              -- breakfast | lunch | dinner | snack
-      name TEXT NOT NULL,
-      brand TEXT,
-      barcode TEXT,
-      amount_g REAL,                   -- verzehrte Menge in g/ml
-      kcal REAL NOT NULL DEFAULT 0,    -- absolute Werte für diesen Eintrag
-      protein REAL NOT NULL DEFAULT 0,
-      carbs REAL NOT NULL DEFAULT 0,
-      fat REAL NOT NULL DEFAULT 0,
-      kcal_100 REAL,                   -- Werte pro 100 g (falls bekannt)
-      protein_100 REAL,
-      carbs_100 REAL,
-      fat_100 REAL,
-      source TEXT NOT NULL DEFAULT 'manual', -- manual | off | ai
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-
-    -- Cache für Open-Food-Facts-Produkte (für alle Nutzer gemeinsam)
-    CREATE TABLE IF NOT EXISTS foods (
-      barcode TEXT PRIMARY KEY,
-      json TEXT NOT NULL,
-      fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
   `);
+  db.exec(TABLES);
   migrate(db);
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS entries_user_date ON entries(user_id, date);
-    CREATE TABLE IF NOT EXISTS weights (
-      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      date TEXT NOT NULL,
-      kg REAL NOT NULL,
-      PRIMARY KEY (user_id, date)
-    );
-  `);
+  db.exec(INDEXES);
   db.prepare("DELETE FROM sessions WHERE expires_at < datetime('now')").run();
-  return db;
+  return nodeStore(db);
 }
 
 /** Bringt Datenbanken aus Version 1 (ein Nutzer, ohne Konten) auf den neuen Stand. */
 function migrate(db) {
-  const version = Number(getSetting(db, 'schema_version', 1));
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'schema_version'").get();
+  const version = row ? Number(JSON.parse(row.value)) : 1;
   if (version >= SCHEMA_VERSION) return;
 
   const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
@@ -105,35 +52,12 @@ function migrate(db) {
         DROP TABLE weights_v1;
       `);
     }
-    setSetting(db, 'schema_version', SCHEMA_VERSION);
+    db.prepare("INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+      JSON.stringify(SCHEMA_VERSION)
+    );
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
-}
-
-/**
- * Daten aus der Zeit vor den Konten (user_id NULL) gehören dem ersten Konto.
- * Wird beim Anlegen des ersten Nutzers aufgerufen.
- */
-export function adoptLegacyData(db, userId) {
-  db.prepare('UPDATE entries SET user_id = ? WHERE user_id IS NULL').run(userId);
-  db.prepare('UPDATE weights SET user_id = ? WHERE user_id IS NULL').run(userId);
-  const legacyProfile = getSetting(db, 'profile');
-  if (legacyProfile) {
-    db.prepare('UPDATE users SET profile = ? WHERE id = ?').run(JSON.stringify(legacyProfile), userId);
-    db.prepare("DELETE FROM settings WHERE key = 'profile'").run();
-  }
-}
-
-export function getSetting(db, key, fallback = null) {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
-  return row ? JSON.parse(row.value) : fallback;
-}
-
-export function setSetting(db, key, value) {
-  db.prepare(
-    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-  ).run(key, JSON.stringify(value));
 }

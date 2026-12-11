@@ -19,8 +19,9 @@ Mahlzeiten trägst du über die Lebensmittelsuche, per Barcode-Scan oder einfach
 | Teil | Technik |
 | --- | --- |
 | `web/` | React + Vite, als PWA installierbar |
-| `server/` | Node.js + [Hono](https://hono.dev), SQLite über das eingebaute `node:sqlite` (keine nativen Module, nichts zu kompilieren) |
+| `server/` | [Hono](https://hono.dev). Auf dem Pi mit Node.js und SQLite über das eingebaute `node:sqlite`, auf Cloudflare Workers mit D1 |
 | `deploy/` | systemd-Dienst, Installations-, Update- und Backup-Skript |
+| `wrangler.jsonc` | Konfiguration für Cloudflare Workers |
 
 Der DeepSeek-API-Key liegt nur in der `.env` auf dem Server. Der Browser spricht nie direkt mit DeepSeek.
 
@@ -79,6 +80,21 @@ Beim ersten Öffnen legst du dein Konto an. Es ist automatisch Admin. Weitere Ko
 
 - iPhone: Seite in Safari öffnen, dann *Teilen* und *Zum Home-Bildschirm*
 - Android: Seite in Chrome öffnen, dann im Menü *App installieren*
+
+## Betrieb auf Cloudflare Workers (kostenlos)
+
+Statt auf dem Pi kann Bissen auch auf Cloudflare laufen, im kostenlosen Workers-Plan. Das Frontend liegt dann als statische Dateien bei Cloudflare, die API läuft als Worker, die Daten liegen in einer D1-Datenbank. Die App ist unter `https://foodtracker.<dein-name>.workers.dev` öffentlich erreichbar, mit HTTPS.
+
+1. Im Cloudflare-Dashboard unter *Workers & Pages* einen Worker `foodtracker` mit diesem GitHub-Repo verbinden. Build-Befehl `npm run build`, Deploy-Befehl `npx wrangler deploy`.
+2. Eine D1-Datenbank anlegen und ihre ID in `wrangler.jsonc` unter `d1_databases` eintragen. Die Tabellen legt der Worker beim ersten Aufruf selbst an.
+3. Den DeepSeek-Key als Secret hinterlegen: im Worker unter *Settings → Variables and Secrets* `DEEPSEEK_API_KEY` als Typ *Secret* anlegen.
+4. Jeder Push auf `main` baut und veröffentlicht die App neu.
+
+Das erste angelegte Konto wird Admin. Leg es direkt nach dem ersten Deploy an, weil die Seite öffentlich ist. Lass die Selbst-Registrierung aus und leg Konten für andere unter *Profil → Nutzerverwaltung* an.
+
+Grenzen des kostenlosen Plans: 100.000 API-Aufrufe pro Tag, 10 ms Rechenzeit pro Aufruf und 5 GB in D1. Für ein paar Personen reicht das gut.
+
+Lokal testen: `npm run build && npx wrangler dev`, dann läuft alles mit einer lokalen D1 auf Port 8787.
 
 ## Pflege
 

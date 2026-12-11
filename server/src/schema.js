@@ -1,0 +1,114 @@
+// Gemeinsames Schema und Helfer für node:sqlite (Pi) und D1 (Cloudflare). Keine Node-Importe hier.
+
+export const SCHEMA_VERSION = 2;
+
+export const TABLES = `
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      display_name TEXT,
+      password_hash TEXT NOT NULL,
+      is_admin INTEGER NOT NULL DEFAULT 0,
+      profile TEXT,                       -- JSON: Körperdaten & Ziele
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,              -- YYYY-MM-DD
+      meal TEXT NOT NULL,              -- breakfast | lunch | dinner | snack
+      name TEXT NOT NULL,
+      brand TEXT,
+      barcode TEXT,
+      amount_g REAL,                   -- verzehrte Menge in g/ml
+      kcal REAL NOT NULL DEFAULT 0,    -- absolute Werte für diesen Eintrag
+      protein REAL NOT NULL DEFAULT 0,
+      carbs REAL NOT NULL DEFAULT 0,
+      fat REAL NOT NULL DEFAULT 0,
+      kcal_100 REAL,                   -- Werte pro 100 g (falls bekannt)
+      protein_100 REAL,
+      carbs_100 REAL,
+      fat_100 REAL,
+      source TEXT NOT NULL DEFAULT 'manual', -- manual | off | ai
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Cache für Open-Food-Facts-Produkte (für alle Nutzer gemeinsam)
+    CREATE TABLE IF NOT EXISTS foods (
+      barcode TEXT PRIMARY KEY,
+      json TEXT NOT NULL,
+      fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+`;
+
+export const INDEXES = `
+    CREATE INDEX IF NOT EXISTS entries_user_date ON entries(user_id, date);
+    CREATE TABLE IF NOT EXISTS weights (
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      kg REAL NOT NULL,
+      PRIMARY KEY (user_id, date)
+    );
+`;
+
+/** Zerlegt das Schema in einzelne Anweisungen (für D1, das kein Multi-Statement-exec mit Kommentaren mag). */
+function statements(sql) {
+  return sql
+    .replace(/--[^\n]*/g, '')
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Legt auf Cloudflare D1 die Tabellen an (idempotent) und räumt abgelaufene Sitzungen auf.
+ * D1 erzwingt Fremdschlüssel von sich aus, WAL braucht es dort nicht.
+ */
+export async function ensureSchema(store) {
+  await store.batch([...statements(TABLES), ...statements(INDEXES)].map((sql) => ({ sql })));
+  await store.run(
+    "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO NOTHING",
+    JSON.stringify(SCHEMA_VERSION)
+  );
+  await store.run("DELETE FROM sessions WHERE expires_at < datetime('now')");
+}
+
+/**
+ * Daten aus der Zeit vor den Konten (user_id NULL) gehören dem ersten Konto.
+ * Wird beim Anlegen des ersten Nutzers aufgerufen.
+ */
+export async function adoptLegacyData(db, userId) {
+  await db.run('UPDATE entries SET user_id = ? WHERE user_id IS NULL', userId);
+  await db.run('UPDATE weights SET user_id = ? WHERE user_id IS NULL', userId);
+  const legacyProfile = await getSetting(db, 'profile');
+  if (legacyProfile) {
+    await db.run('UPDATE users SET profile = ? WHERE id = ?', JSON.stringify(legacyProfile), userId);
+    await db.run("DELETE FROM settings WHERE key = 'profile'");
+  }
+}
+
+export async function getSetting(db, key, fallback = null) {
+  const row = await db.get('SELECT value FROM settings WHERE key = ?', key);
+  return row ? JSON.parse(row.value) : fallback;
+}
+
+export async function setSetting(db, key, value) {
+  await db.run(
+    'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    key,
+    JSON.stringify(value)
+  );
+}

@@ -1,7 +1,7 @@
 // Open Food Facts: freie Lebensmitteldatenbank (https://world.openfoodfacts.org)
 import { r1 } from './nutrition.js';
 
-const BASE = process.env.OFF_BASE_URL || 'https://world.openfoodfacts.org';
+const BASE = globalThis.process?.env?.OFF_BASE_URL || 'https://world.openfoodfacts.org';
 const UA = 'Bissen/0.1 (self-hosted calorie tracker)';
 const FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size,quantity';
 
@@ -52,17 +52,17 @@ export async function searchProducts(query, { lang = 'de', pageSize = 25 } = {})
 }
 
 export async function getProduct(db, barcode) {
-  const cached = db
-    .prepare("SELECT json FROM foods WHERE barcode = ? AND fetched_at > datetime('now', '-30 days')")
-    .get(barcode);
+  const cached = await db.get("SELECT json FROM foods WHERE barcode = ? AND fetched_at > datetime('now', '-30 days')", barcode);
   if (cached) return JSON.parse(cached.json);
 
   const data = await offFetch(`/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${FIELDS}`);
   const product = data.status === 1 ? normalizeProduct({ code: barcode, ...data.product }) : null;
   if (product) {
-    db.prepare(
-      "INSERT INTO foods (barcode, json) VALUES (?, ?) ON CONFLICT(barcode) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')"
-    ).run(barcode, JSON.stringify(product));
+    await db.run(
+      "INSERT INTO foods (barcode, json) VALUES (?, ?) ON CONFLICT(barcode) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')",
+      barcode,
+      JSON.stringify(product)
+    );
   }
   return product;
 }

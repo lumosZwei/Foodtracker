@@ -220,7 +220,7 @@ test('Alte Daten (vor Konten) gehen an das erste Konto', async () => {
   const { app, db } = base();
   db.prepare("INSERT INTO entries (date, meal, name, kcal) VALUES ('2026-12-01', 'lunch', 'Alt', 500)").run();
   db.prepare("INSERT INTO weights (user_id, date, kg) VALUES (NULL, '2026-12-01', 85)").run();
-  setSetting(db, 'profile', { sex: 'female', age: 40 });
+  await setSetting(db, 'profile', { sex: 'female', age: 40 });
   const a = client(app);
   await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
   assert.equal((await (await a('/api/day/2026-12-01')).json()).entries[0].name, 'Alt');
