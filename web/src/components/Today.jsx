@@ -105,18 +105,16 @@ export default function Today({ aiEnabled }) {
         );
       })()}
 
-      {aiEnabled && (
-        <div className="ai-quick-row">
-          <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
-            ✨ Was hast du gegessen? Einfach beschreiben…
+      <div className="ai-quick-row">
+        <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
+          ✨ Was hast du gegessen? Einfach beschreiben…
+        </button>
+        {speechSupported && (
+          <button className="mic big" onClick={() => setAdding({ meal: mealForNow(), mode: 'voice' })} aria-label="Mahlzeit einsprechen">
+            🎤
           </button>
-          {speechSupported && (
-            <button className="mic big" onClick={() => setAdding({ meal: mealForNow(), mode: 'voice' })} aria-label="Mahlzeit einsprechen">
-              🎤
-            </button>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {MEALS.map((m) => {
         const entries = day?.entries.filter((e) => e.meal === m.id) ?? [];

@@ -433,7 +433,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
   const tabs = [
     { id: 'search', label: '🔎 Suche' },
     { id: 'scan', label: '📷 Scan' },
-    aiEnabled && { id: 'ai', label: '✨ KI' },
+    { id: 'ai', label: '✨ KI' },
     { id: 'manual', label: '✏️ Manuell' },
   ].filter(Boolean);
 
@@ -470,7 +470,12 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
             />
           )}
           {mode === 'scan' && <ScanTab onPick={setPicked} />}
-          {mode === 'ai' && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} autoListen={initialMode === 'voice'} />}
+          {mode === 'ai' && !aiEnabled && (
+            <MascotSays mood="sleepy" size={72} bounce={false}>
+              Die KI ist noch nicht eingerichtet. Trag deinen <strong>DEEPSEEK_API_KEY</strong> in die <code>.env</code> ein und starte den Server neu. Dann kannst du hier tippen oder sprechen!
+            </MascotSays>
+          )}
+          {mode === 'ai' && aiEnabled && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} autoListen={initialMode === 'voice'} />}
           {mode === 'manual' && <ManualTab onAdd={(e) => save([e])} />}
         </>
       )}
