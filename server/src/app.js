@@ -1,12 +1,25 @@
 import { Hono } from 'hono';
-import { getCookie, setCookie } from 'hono/cookie';
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getSetting, setSetting } from './db.js';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { getSetting, setSetting, adoptLegacyData } from './db.js';
 import { DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
 import { searchProducts, getProduct } from './off.js';
 import { parseMealText, AiError } from './ai.js';
+import {
+  COOKIE,
+  SESSION_DAYS,
+  USERNAME_RE,
+  RateLimiter,
+  createSession,
+  deleteOtherSessions,
+  deleteSession,
+  hashPassword,
+  userForToken,
+  validatePassword,
+  verifyPassword,
+} from './auth.js';
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function shiftDate(iso, days) {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -16,9 +29,12 @@ function shiftDate(iso, days) {
 
 /** Tage in Folge mit mindestens einem Eintrag, bis einschließlich `date`.
  *  Ist `date` selbst noch leer, zählt die Serie bis gestern (sie ist dann noch nicht gerissen). */
-export function computeStreak(db, date) {
+export function computeStreak(db, userId, date) {
   const dates = new Set(
-    db.prepare('SELECT DISTINCT date FROM entries WHERE date <= ? ORDER BY date DESC LIMIT 400').all(date).map((r) => r.date)
+    db
+      .prepare('SELECT DISTINCT date FROM entries WHERE user_id = ? AND date <= ? ORDER BY date DESC LIMIT 400')
+      .all(userId, date)
+      .map((r) => r.date)
   );
   let d = dates.has(date) ? date : shiftDate(date, -1);
   let n = 0;
@@ -27,17 +43,6 @@ export function computeStreak(db, date) {
     d = shiftDate(d, -1);
   }
   return n;
-}
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function authToken(password) {
-  return createHmac('sha256', password).update('bissen-session-v1').digest('hex');
-}
-
-function safeEqual(a, b) {
-  const ba = Buffer.from(String(a));
-  const bb = Buffer.from(String(b));
-  return ba.length === bb.length && timingSafeEqual(ba, bb);
 }
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -74,51 +79,226 @@ function cleanEntry(body, partial = false) {
   return e;
 }
 
+const publicUser = (u) => ({
+  id: u.id,
+  username: u.username,
+  displayName: u.display_name || u.username,
+  isAdmin: !!u.is_admin,
+  createdAt: u.created_at,
+});
+
+const userProfile = (u) => {
+  const stored = u.profile ? JSON.parse(u.profile) : null;
+  return { profile: { ...DEFAULT_PROFILE, ...(stored || {}) }, configured: !!stored };
+};
+
 export function createApp({ db, env = process.env, fetchProducts = searchProducts, fetchProduct = getProduct, parseMeal = parseMealText }) {
   const app = new Hono();
-  const password = env.APP_PASSWORD || '';
+  const limiter = new RateLimiter();
+
+  const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  const signupOpen = () => !!getSetting(db, 'signup_open', false);
+  const freshUser = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+
+  function startSession(c, userId) {
+    const token = createSession(db, userId);
+    const proto = c.req.header('x-forwarded-proto') || new URL(c.req.url).protocol.replace(':', '');
+    setCookie(c, COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: proto === 'https',
+      path: '/',
+      maxAge: 60 * 60 * 24 * SESSION_DAYS,
+    });
+    return token;
+  }
+
+  async function createUser({ username, password, displayName, isAdmin = false }) {
+    username = String(username || '').trim();
+    if (!USERNAME_RE.test(username)) {
+      throw Object.assign(new Error('Benutzername: 3–32 Zeichen, nur Buchstaben, Zahlen, Punkt, Minus und Unterstrich.'), { status: 400 });
+    }
+    const pwError = validatePassword(password);
+    if (pwError) throw Object.assign(new Error(pwError), { status: 400 });
+    if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
+      throw Object.assign(new Error('Dieser Benutzername ist schon vergeben.'), { status: 409 });
+    }
+    const hash = await hashPassword(password);
+    const first = userCount() === 0;
+    const row = db
+      .prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, ?) RETURNING *')
+      .get(username, String(displayName || '').trim().slice(0, 60) || null, hash, first || isAdmin ? 1 : 0);
+    if (first) adoptLegacyData(db, row.id);
+    return freshUser(row.id);
+  }
 
   app.onError((err, c) => {
     if (err instanceof AiError) return c.json({ error: err.message }, err.status);
+    if (err.status && err.status < 500) return c.json({ error: err.message }, err.status);
     console.error(err);
     return c.json({ error: err.message || 'Serverfehler' }, 500);
   });
 
-  // --- Login (nur aktiv, wenn APP_PASSWORD gesetzt ist) ---
-  app.get('/api/session', (c) => {
-    const ok = !password || safeEqual(getCookie(c, 'bissen_auth') || '', authToken(password));
-    return c.json({ authenticated: ok, passwordRequired: !!password, aiEnabled: !!env.DEEPSEEK_API_KEY });
+  // Nutzer aus dem Sitzungs-Cookie lesen
+  app.use('/api/*', async (c, next) => {
+    c.set('token', getCookie(c, COOKIE));
+    c.set('user', userForToken(db, c.get('token')));
+    return next();
   });
 
-  app.post('/api/login', async (c) => {
-    const { password: given } = await c.req.json().catch(() => ({}));
-    if (!password || !safeEqual(given || '', password)) return c.json({ error: 'Falsches Passwort' }, 401);
-    setCookie(c, 'bissen_auth', authToken(password), {
-      httpOnly: true,
-      sameSite: 'Lax',
-      secure: c.req.url.startsWith('https'),
-      path: '/',
-      maxAge: 60 * 60 * 24 * 365,
+  // --- Sitzung & Anmeldung (ohne Login erreichbar) ---
+  app.get('/api/session', (c) => {
+    const u = c.get('user');
+    return c.json({
+      user: u ? publicUser(u) : null,
+      needsSetup: userCount() === 0,
+      signupOpen: signupOpen(),
+      aiEnabled: !!env.DEEPSEEK_API_KEY,
     });
+  });
+
+  app.post('/api/auth/register', async (c) => {
+    if (userCount() > 0 && !signupOpen()) {
+      return c.json({ error: 'Die Registrierung ist geschlossen. Frag den Admin nach einem Konto.' }, 403);
+    }
+    const body = await c.req.json().catch(() => ({}));
+    const user = await createUser(body);
+    startSession(c, user.id);
+    return c.json({ user: publicUser(user) }, 201);
+  });
+
+  app.post('/api/auth/login', async (c) => {
+    const { username, password } = await c.req.json().catch(() => ({}));
+    const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local';
+    const key = `${ip}|${String(username || '').toLowerCase()}`;
+    if (limiter.blocked(key)) return c.json({ error: 'Zu viele Fehlversuche. Warte 15 Minuten.' }, 429);
+    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username || '').trim());
+    if (!user || !(await verifyPassword(String(password || ''), user.password_hash))) {
+      limiter.fail(key);
+      return c.json({ error: 'Benutzername oder Passwort falsch.' }, 401);
+    }
+    limiter.reset(key);
+    startSession(c, user.id);
+    return c.json({ user: publicUser(user) });
+  });
+
+  app.post('/api/auth/logout', (c) => {
+    deleteSession(db, c.get('token'));
+    deleteCookie(c, COOKIE, { path: '/' });
     return c.json({ ok: true });
   });
 
+  // Ab hier nur mit Anmeldung
   app.use('/api/*', async (c, next) => {
-    if (!password) return next();
-    if (safeEqual(getCookie(c, 'bissen_auth') || '', authToken(password))) return next();
-    return c.json({ error: 'Nicht angemeldet' }, 401);
+    if (!c.get('user')) return c.json({ error: 'Nicht angemeldet' }, 401);
+    return next();
+  });
+
+  const uid = (c) => c.get('user').id;
+
+  // --- Eigenes Konto ---
+  app.put('/api/account', async (c) => {
+    const { displayName } = await c.req.json().catch(() => ({}));
+    db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(String(displayName || '').trim().slice(0, 60) || null, uid(c));
+    return c.json({ user: publicUser(freshUser(uid(c))) });
+  });
+
+  app.put('/api/account/password', async (c) => {
+    const { currentPassword, newPassword } = await c.req.json().catch(() => ({}));
+    const user = freshUser(uid(c));
+    if (!(await verifyPassword(String(currentPassword || ''), user.password_hash))) {
+      return c.json({ error: 'Das aktuelle Passwort stimmt nicht.' }, 400);
+    }
+    const pwError = validatePassword(newPassword);
+    if (pwError) return c.json({ error: pwError }, 400);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(newPassword), user.id);
+    deleteOtherSessions(db, user.id, c.get('token')); // andere Geräte abmelden
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/account', async (c) => {
+    const { password } = await c.req.json().catch(() => ({}));
+    const user = freshUser(uid(c));
+    if (!(await verifyPassword(String(password || ''), user.password_hash))) {
+      return c.json({ error: 'Das Passwort stimmt nicht.' }, 400);
+    }
+    const admins = db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1').get().n;
+    if (user.is_admin && admins === 1 && userCount() > 1) {
+      return c.json({ error: 'Du bist der einzige Admin. Mach zuerst jemand anderen zum Admin.' }, 400);
+    }
+    db.prepare('DELETE FROM users WHERE id = ?').run(user.id); // Einträge, Gewichte, Sitzungen fallen per CASCADE weg
+    deleteCookie(c, COOKIE, { path: '/' });
+    return c.body(null, 204);
+  });
+
+  // --- Admin: Nutzerverwaltung ---
+  const adminOnly = async (c, next) => {
+    if (!c.get('user').is_admin) return c.json({ error: 'Nur für Admins' }, 403);
+    return next();
+  };
+
+  app.get('/api/admin/users', adminOnly, (c) => {
+    const users = db
+      .prepare(
+        `SELECT u.*, (SELECT COUNT(*) FROM entries e WHERE e.user_id = u.id) AS entry_count,
+                (SELECT MAX(date) FROM entries e WHERE e.user_id = u.id) AS last_entry
+         FROM users u ORDER BY u.created_at`
+      )
+      .all();
+    return c.json({
+      users: users.map((u) => ({ ...publicUser(u), entryCount: u.entry_count, lastEntry: u.last_entry })),
+      signupOpen: signupOpen(),
+    });
+  });
+
+  app.post('/api/admin/users', adminOnly, async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const user = await createUser({ ...body, isAdmin: !!body.isAdmin });
+    return c.json({ user: publicUser(user) }, 201);
+  });
+
+  app.patch('/api/admin/users/:id', adminOnly, async (c) => {
+    const id = Number(c.req.param('id'));
+    const target = freshUser(id);
+    if (!target) return c.json({ error: 'Nicht gefunden' }, 404);
+    const body = await c.req.json().catch(() => ({}));
+    if (body.isAdmin !== undefined) {
+      if (!body.isAdmin && target.is_admin && db.prepare('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1').get().n === 1) {
+        return c.json({ error: 'Es muss mindestens einen Admin geben.' }, 400);
+      }
+      db.prepare('UPDATE users SET is_admin = ? WHERE id = ?').run(body.isAdmin ? 1 : 0, id);
+    }
+    if (body.password !== undefined) {
+      const pwError = validatePassword(body.password);
+      if (pwError) return c.json({ error: pwError }, 400);
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(body.password), id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    }
+    return c.json({ user: publicUser(freshUser(id)) });
+  });
+
+  app.delete('/api/admin/users/:id', adminOnly, (c) => {
+    const id = Number(c.req.param('id'));
+    if (id === uid(c)) return c.json({ error: 'Dein eigenes Konto löschst du unter "Konto".' }, 400);
+    const r = db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    return r.changes ? c.body(null, 204) : c.json({ error: 'Nicht gefunden' }, 404);
+  });
+
+  app.put('/api/admin/settings', adminOnly, async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    if (body.signupOpen !== undefined) setSetting(db, 'signup_open', !!body.signupOpen);
+    return c.json({ signupOpen: signupOpen() });
   });
 
   // --- Profil & Ziele ---
   app.get('/api/profile', (c) => {
-    const profile = { ...DEFAULT_PROFILE, ...getSetting(db, 'profile', {}) };
-    return c.json({ profile, targets: computeTargets(profile), configured: !!getSetting(db, 'profile') });
+    const { profile, configured } = userProfile(freshUser(uid(c)));
+    return c.json({ profile, targets: computeTargets(profile), configured });
   });
 
   app.put('/api/profile', async (c) => {
     const body = await c.req.json();
-    const current = { ...DEFAULT_PROFILE, ...getSetting(db, 'profile', {}) };
-    const p = { ...current };
+    const p = { ...userProfile(freshUser(uid(c))).profile };
     if (['male', 'female'].includes(body.sex)) p.sex = body.sex;
     for (const k of ['age', 'heightCm', 'weightKg']) if (Number(body[k]) > 0) p[k] = Number(body[k]);
     if (body.activity) p.activity = body.activity;
@@ -129,7 +309,7 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
       if (Math.round(m.protein + m.carbs + m.fat) !== 100) return c.json({ error: 'Makros müssen zusammen 100 % ergeben' }, 400);
       p.macros = m;
     }
-    setSetting(db, 'profile', p);
+    db.prepare('UPDATE users SET profile = ? WHERE id = ?').run(JSON.stringify(p), uid(c));
     return c.json({ profile: p, targets: computeTargets(p), configured: true });
   });
 
@@ -137,9 +317,9 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
   app.get('/api/day/:date', (c) => {
     const date = c.req.param('date');
     if (!DATE_RE.test(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
-    const entries = db.prepare('SELECT * FROM entries WHERE date = ? ORDER BY id').all(date);
-    const profile = { ...DEFAULT_PROFILE, ...getSetting(db, 'profile', {}) };
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak: computeStreak(db, date) });
+    const entries = db.prepare('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id').all(uid(c), date);
+    const { profile } = userProfile(freshUser(uid(c)));
+    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak: computeStreak(db, uid(c), date) });
   });
 
   app.post('/api/entries', async (c) => {
@@ -147,7 +327,7 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
     const list = Array.isArray(body) ? body : [body];
     let rows;
     try {
-      rows = list.map((b) => cleanEntry(b));
+      rows = list.map((b) => ({ ...cleanEntry(b), user_id: uid(c) }));
     } catch (err) {
       return c.json({ error: err.message }, 400);
     }
@@ -177,13 +357,13 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
     const keys = Object.keys(e);
     if (!keys.length) return c.json({ error: 'Nichts zu ändern' }, 400);
     const row = db
-      .prepare(`UPDATE entries SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ? RETURNING *`)
-      .get(...keys.map((k) => e[k]), Number(c.req.param('id')));
+      .prepare(`UPDATE entries SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ? AND user_id = ? RETURNING *`)
+      .get(...keys.map((k) => e[k]), Number(c.req.param('id')), uid(c));
     return row ? c.json(row) : c.json({ error: 'Nicht gefunden' }, 404);
   });
 
   app.delete('/api/entries/:id', (c) => {
-    const r = db.prepare('DELETE FROM entries WHERE id = ?').run(Number(c.req.param('id')));
+    const r = db.prepare('DELETE FROM entries WHERE id = ? AND user_id = ?').run(Number(c.req.param('id')), uid(c));
     return r.changes ? c.body(null, 204) : c.json({ error: 'Nicht gefunden' }, 404);
   });
 
@@ -193,9 +373,9 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
       .prepare(
         `SELECT name, brand, barcode, amount_g, kcal, protein, carbs, fat,
                 kcal_100, protein_100, carbs_100, fat_100, source, MAX(id) AS last_id, COUNT(*) AS times
-         FROM entries GROUP BY lower(name), coalesce(brand, '') ORDER BY last_id DESC LIMIT 30`
+         FROM entries WHERE user_id = ? GROUP BY lower(name), coalesce(brand, '') ORDER BY last_id DESC LIMIT 30`
       )
-      .all();
+      .all(uid(c));
     return c.json(rows);
   });
 
@@ -205,9 +385,9 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
     const rows = db
       .prepare(
         `SELECT date, ROUND(SUM(kcal)) AS kcal, ROUND(SUM(protein),1) AS protein, ROUND(SUM(carbs),1) AS carbs, ROUND(SUM(fat),1) AS fat
-         FROM entries WHERE date >= date('now', ?) GROUP BY date ORDER BY date`
+         FROM entries WHERE user_id = ? AND date >= date('now', ?) GROUP BY date ORDER BY date`
       )
-      .all(`-${days} days`);
+      .all(uid(c), `-${days} days`);
     return c.json(rows);
   });
 
@@ -241,32 +421,40 @@ export function createApp({ db, env = process.env, fetchProducts = searchProduct
   });
 
   // --- Gewicht ---
-  app.get('/api/weights', (c) => c.json(db.prepare('SELECT * FROM weights ORDER BY date').all()));
+  app.get('/api/weights', (c) => c.json(db.prepare('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date').all(uid(c))));
 
   app.post('/api/weights', async (c) => {
     const { date, kg } = await c.req.json();
     if (!DATE_RE.test(date || '') || !(Number(kg) > 20 && Number(kg) < 400)) return c.json({ error: 'Ungültige Eingabe' }, 400);
-    db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT(date) DO UPDATE SET kg = excluded.kg').run(date, r1(kg));
+    db.prepare('INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg').run(
+      uid(c),
+      date,
+      r1(kg)
+    );
     // aktuelles Gewicht ins Profil übernehmen, damit das Kalorienziel mitwandert
-    const latest = db.prepare('SELECT kg FROM weights ORDER BY date DESC LIMIT 1').get();
-    const profile = getSetting(db, 'profile');
-    if (profile && latest) setSetting(db, 'profile', { ...profile, weightKg: latest.kg });
+    const latest = db.prepare('SELECT kg FROM weights WHERE user_id = ? ORDER BY date DESC LIMIT 1').get(uid(c));
+    const { profile, configured } = userProfile(freshUser(uid(c)));
+    if (configured && latest) {
+      db.prepare('UPDATE users SET profile = ? WHERE id = ?').run(JSON.stringify({ ...profile, weightKg: latest.kg }), uid(c));
+    }
     return c.json({ date, kg: r1(kg) }, 201);
   });
 
   app.delete('/api/weights/:date', (c) => {
-    db.prepare('DELETE FROM weights WHERE date = ?').run(c.req.param('date'));
+    db.prepare('DELETE FROM weights WHERE user_id = ? AND date = ?').run(uid(c), c.req.param('date'));
     return c.body(null, 204);
   });
 
   // --- Export ---
   app.get('/api/export', (c) => {
-    c.header('Content-Disposition', `attachment; filename="bissen-export-${new Date().toISOString().slice(0, 10)}.json"`);
+    const user = freshUser(uid(c));
+    c.header('Content-Disposition', `attachment; filename="bissen-${user.username}-${new Date().toISOString().slice(0, 10)}.json"`);
     return c.json({
       exportedAt: new Date().toISOString(),
-      profile: getSetting(db, 'profile'),
-      entries: db.prepare('SELECT * FROM entries ORDER BY date, id').all(),
-      weights: db.prepare('SELECT * FROM weights ORDER BY date').all(),
+      account: publicUser(user),
+      profile: userProfile(user).profile,
+      entries: db.prepare('SELECT * FROM entries WHERE user_id = ? ORDER BY date, id').all(user.id),
+      weights: db.prepare('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date').all(user.id),
     });
   });
 

@@ -11,7 +11,8 @@ Mahlzeiten trägst du über die Lebensmittelsuche, per Barcode-Scan oder einfach
 - **Barcode-Scanner** über die Handykamera (EAN/UPC), offline-fähig über ZXing-WASM
 - **KI-Eingabe**: "2 Brötchen mit Butter und ein Cappuccino" wird zu einzelnen Einträgen, die du vor dem Speichern prüfen und anpassen kannst
 - **Verlauf**: Kalorien der letzten 7 Tage und Gewichtskurve
-- **Export** aller Daten als JSON, optionaler Passwortschutz
+- **Konten** für mehrere Personen: Jeder sieht nur seine eigenen Daten. Das erste Konto ist Admin und kann weitere Konten anlegen, Passwörter zurücksetzen und die Selbst-Registrierung freischalten.
+- **Export** aller eigenen Daten als JSON, Passwort ändern und Konto löschen
 
 ## Aufbau
 
@@ -68,9 +69,13 @@ sudo tailscale serve --bg 8787
 Aktiviere vorher in der Tailscale-Adminkonsole unter *DNS* die Optionen **MagicDNS** und **HTTPS Certificates**.
 Danach erreichst du die App unter `https://<pi-name>.<dein-tailnet>.ts.net`. Installiere Tailscale auch auf dem Handy.
 
-Alternative: ein [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/), falls du eine eigene Domain hast. Dann solltest du `APP_PASSWORD` in der `.env` setzen, weil die App öffentlich erreichbar ist.
+Alternative: ein [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/), falls du eine eigene Domain hast. Lass dann die Selbst-Registrierung ausgeschaltet, weil die App öffentlich erreichbar ist.
 
-**5. Auf dem Handy installieren**
+**5. Konto anlegen**
+
+Beim ersten Öffnen legst du dein Konto an. Es ist automatisch Admin. Weitere Konten erstellst du unter *Profil → Nutzerverwaltung*. Daten aus einer älteren Version ohne Konten werden dem ersten Konto zugeordnet.
+
+**6. Auf dem Handy installieren**
 
 - iPhone: Seite in Safari öffnen, dann *Teilen* und *Zum Home-Bildschirm*
 - Android: Seite in Chrome öffnen, dann im Menü *App installieren*

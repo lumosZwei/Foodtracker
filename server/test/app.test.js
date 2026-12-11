@@ -5,8 +5,24 @@ import { createApp } from '../src/app.js';
 import { computeTargets } from '../src/nutrition.js';
 import { normalizeProduct } from '../src/off.js';
 import { sanitizeItems } from '../src/ai.js';
+import { setSetting } from '../src/db.js';
 
-function setup(env = {}) {
+function client(app) {
+  let cookie = '';
+  const req = async (path, opts = {}) => {
+    const res = await app.request(path, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(opts.headers || {}) },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
+    return res;
+  };
+  return req;
+}
+
+function base(env = {}) {
   const db = openDb(':memory:');
   const app = createApp({
     db,
@@ -15,13 +31,19 @@ function setup(env = {}) {
     fetchProduct: async (_db, code) => (code === '4000000000000' ? { name: 'Testprodukt', kcal_100: 250 } : null),
     parseMeal: async (text) => ({ items: [{ name: text, kcal: 100, protein: 1, carbs: 2, fat: 3 }], meal: null }),
   });
-  const req = (path, opts = {}) =>
-    app.request(path, {
-      ...opts,
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
-  return { db, app, req };
+  return { db, app };
+}
+
+/** App mit angemeldetem erstem Nutzer (Admin) */
+function setup(env = {}) {
+  const { db, app } = base(env);
+  const req = client(app);
+  const ready = req('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  const wrapped = async (...a) => {
+    await ready;
+    return req(...a);
+  };
+  return { db, app, req: wrapped };
 }
 
 test('Kalorienziel nach Mifflin-St Jeor', () => {
@@ -97,14 +119,115 @@ test('Barcode und Suche', async () => {
   assert.equal(res[0].name, 'Treffer milch');
 });
 
-test('Passwortschutz', async () => {
-  const { req } = setup({ APP_PASSWORD: 'geheim' });
+test('Ohne Anmeldung kein Zugriff', async () => {
+  const { app } = base();
+  const req = client(app);
   assert.equal((await req('/api/profile')).status, 401);
-  assert.equal((await req('/api/login', { method: 'POST', body: { password: 'falsch' } })).status, 401);
-  const login = await req('/api/login', { method: 'POST', body: { password: 'geheim' } });
-  assert.equal(login.status, 200);
-  const cookie = login.headers.get('set-cookie').split(';')[0];
-  assert.equal((await req('/api/profile', { headers: { Cookie: cookie } })).status, 200);
+  const s = await (await req('/api/session')).json();
+  assert.equal(s.user, null);
+  assert.equal(s.needsSetup, true);
+});
+
+test('Erster Nutzer wird Admin, Registrierung danach geschlossen', async () => {
+  const { app } = base();
+  const a = client(app);
+  let r = await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123', displayName: 'Lukas' } });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).user.isAdmin, true);
+  const b = client(app);
+  r = await b('/api/auth/register', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  assert.equal(r.status, 403);
+  await a('/api/admin/settings', { method: 'PUT', body: { signupOpen: true } });
+  r = await b('/api/auth/register', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).user.isAdmin, false);
+  r = await b('/api/auth/register', { method: 'POST', body: { username: 'ANNA', password: 'geheim123' } });
+  assert.equal(r.status, 409);
+});
+
+test('Validierung bei Registrierung', async () => {
+  const { app } = base();
+  const a = client(app);
+  assert.equal((await a('/api/auth/register', { method: 'POST', body: { username: 'x', password: 'geheim123' } })).status, 400);
+  assert.equal((await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'kurz' } })).status, 400);
+});
+
+test('Login, Logout und Sperre nach Fehlversuchen', async () => {
+  const { app } = base();
+  const a = client(app);
+  await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  await a('/api/auth/logout', { method: 'POST' });
+  assert.equal((await a('/api/profile')).status, 401);
+  assert.equal((await a('/api/auth/login', { method: 'POST', body: { username: 'lukas', password: 'falsch!!' } })).status, 401);
+  assert.equal((await a('/api/auth/login', { method: 'POST', body: { username: 'Lukas', password: 'geheim123' } })).status, 200);
+  assert.equal((await a('/api/profile')).status, 200);
+  for (let i = 0; i < 10; i++) await a('/api/auth/login', { method: 'POST', body: { username: 'lukas', password: 'falsch!!' } });
+  assert.equal((await a('/api/auth/login', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } })).status, 429);
+});
+
+test('Daten sind pro Nutzer getrennt', async () => {
+  const { app } = base();
+  const a = client(app);
+  await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  await a('/api/admin/users', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  const e = await (await a('/api/entries', { method: 'POST', body: { date: '2026-12-10', meal: 'lunch', name: 'Pizza', kcal: 800 } })).json();
+  await a('/api/weights', { method: 'POST', body: { date: '2026-12-10', kg: 80 } });
+  const b = client(app);
+  await b('/api/auth/login', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  const day = await (await b('/api/day/2026-12-10')).json();
+  assert.equal(day.entries.length, 0);
+  assert.deepEqual(await (await b('/api/weights')).json(), []);
+  assert.equal((await b(`/api/entries/${e.id}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await b(`/api/entries/${e.id}`, { method: 'PATCH', body: { kcal: 1 } })).status, 404);
+  assert.equal((await b('/api/admin/users')).status, 403);
+  assert.equal((await (await a('/api/day/2026-12-10')).json()).entries.length, 1);
+});
+
+test('Passwort ändern meldet andere Geräte ab', async () => {
+  const { app } = base();
+  const a = client(app);
+  await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  const b = client(app);
+  await b('/api/auth/login', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  assert.equal((await a('/api/account/password', { method: 'PUT', body: { currentPassword: 'falsch', newPassword: 'neuesPW123' } })).status, 400);
+  assert.equal((await a('/api/account/password', { method: 'PUT', body: { currentPassword: 'geheim123', newPassword: 'neuesPW123' } })).status, 200);
+  assert.equal((await a('/api/profile')).status, 200);
+  assert.equal((await b('/api/profile')).status, 401);
+});
+
+test('Konto löschen entfernt alle Daten', async () => {
+  const { app, db } = base();
+  const a = client(app);
+  await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  await a('/api/entries', { method: 'POST', body: { date: '2026-12-10', meal: 'lunch', name: 'Pizza', kcal: 800 } });
+  assert.equal((await a('/api/account', { method: 'DELETE', body: { password: 'falsch' } })).status, 400);
+  assert.equal((await a('/api/account', { method: 'DELETE', body: { password: 'geheim123' } })).status, 204);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM entries').get().n, 0);
+  assert.equal((await a('/api/profile')).status, 401);
+});
+
+test('Letzter Admin bleibt erhalten', async () => {
+  const { app } = base();
+  const a = client(app);
+  const me = (await (await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } })).json()).user;
+  await a('/api/admin/users', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  assert.equal((await a(`/api/admin/users/${me.id}`, { method: 'PATCH', body: { isAdmin: false } })).status, 400);
+  assert.equal((await a('/api/account', { method: 'DELETE', body: { password: 'geheim123' } })).status, 400);
+  assert.equal((await a(`/api/admin/users/${me.id}`, { method: 'DELETE' })).status, 400);
+});
+
+test('Alte Daten (vor Konten) gehen an das erste Konto', async () => {
+  const { app, db } = base();
+  db.prepare("INSERT INTO entries (date, meal, name, kcal) VALUES ('2026-12-01', 'lunch', 'Alt', 500)").run();
+  db.prepare("INSERT INTO weights (user_id, date, kg) VALUES (NULL, '2026-12-01', 85)").run();
+  setSetting(db, 'profile', { sex: 'female', age: 40 });
+  const a = client(app);
+  await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  assert.equal((await (await a('/api/day/2026-12-01')).json()).entries[0].name, 'Alt');
+  assert.equal((await (await a('/api/weights')).json())[0].kg, 85);
+  const p = await (await a('/api/profile')).json();
+  assert.equal(p.configured, true);
+  assert.equal(p.profile.sex, 'female');
 });
 
 test('KI-Endpunkt', async () => {

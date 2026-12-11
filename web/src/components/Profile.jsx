@@ -144,9 +144,6 @@ export default function Profile({ data, onSaved, onboarding = false }) {
               </span>
             </li>
           </ul>
-          <a className="secondary wide button" href="/api/export">
-            Daten exportieren (JSON)
-          </a>
         </section>
       )}
     </>
