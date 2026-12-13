@@ -388,6 +388,9 @@ test('Gym: Sätze, Rekord, Verlauf und Trainingskalorien im Tagebuch', async () 
 
   const day = await (await req(`/api/day/${date}`)).json();
   assert.equal(day.burned, 733);
+  await req('/api/entries', { method: 'POST', body: { date, meal: 'lunch', name: 'Nudeln', kcal: 500 } });
+  const daily = await (await req('/api/history?days=3650')).json();
+  assert.equal(daily.find((h) => h.date === date).burned, 733);
   assert.equal(day.trained, true);
   assert.equal((await (await req('/api/day/2026-12-02')).json()).trained, false);
 

@@ -22,6 +22,5 @@ export async function weeklyJob(db, kv) {
     // shortcut: ein KV-Wert fasst max. 25 MiB; bei sehr vielen Nutzern auf R2 umziehen
     await kv.put(`backup-${new Date().toISOString().slice(0, 10)}.sql`, await dumpSql(db), { expirationTtl: 60 * 60 * 24 * 60 });
   }
-  await db.run("DELETE FROM sessions WHERE expires_at < datetime('now')");
   await db.run('DELETE FROM rate_limits WHERE first < unixepoch() - 86400');
 }

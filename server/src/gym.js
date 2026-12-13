@@ -25,20 +25,11 @@ export const GYM_TABLES = `
     CREATE INDEX IF NOT EXISTS activities_user_date ON activities(user_id, date);
 `;
 
-// MET-Werte (Compendium of Physical Activities, gerundet)
-export const ACTIVITY_TYPES = {
-  strength: { label: 'Krafttraining', met: 5 },
-  running: { label: 'Laufen', met: 9.8 },
-  cycling: { label: 'Radfahren', met: 7.5 },
-  swimming: { label: 'Schwimmen', met: 7 },
-  hiit: { label: 'HIIT / Zirkel', met: 8 },
-  walking: { label: 'Spazieren', met: 3.5 },
-  yoga: { label: 'Yoga / Dehnen', met: 2.5 },
-  other: { label: 'Sonstiges', met: 5 },
-};
+// MET-Werte (Compendium of Physical Activities, gerundet). Namen und Icons stehen in web/src/gym.js.
+export const ACTIVITY_MET = { strength: 5, running: 9.8, cycling: 7.5, swimming: 7, hiit: 8, walking: 3.5, yoga: 2.5, other: 5 };
 
 /** kcal = MET × kg × Stunden */
-export const estimateKcal = (type, minutes, weightKg) => Math.round((ACTIVITY_TYPES[type]?.met ?? 5) * weightKg * (minutes / 60));
+export const estimateKcal = (type, minutes, weightKg) => Math.round((ACTIVITY_MET[type] ?? 5) * weightKg * (minutes / 60));
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
@@ -94,7 +85,7 @@ export function gymRoutes(app, db, uid) {
     const b = await c.req.json().catch(() => ({}));
     const minutes = Number(b.minutes);
     if (!DATE_RE.test(b.date || '')) throw bad('Ungültiges Datum');
-    if (!ACTIVITY_TYPES[b.type]) throw bad('Unbekannte Aktivität');
+    if (!ACTIVITY_MET[b.type]) throw bad('Unbekannte Aktivität');
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600) throw bad('Dauer: 1 bis 600 Minuten');
     let kcal = b.kcal === undefined || b.kcal === null || b.kcal === '' ? null : Number(b.kcal);
     if (kcal === null) {
