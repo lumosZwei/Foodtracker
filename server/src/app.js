@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
-import { getSetting, setSetting, adoptLegacyData } from './schema.js';
+import { getSetting, setSetting } from './schema.js';
 import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
 import { searchProducts, getProduct } from './off.js';
 import { parseMealText, checkImage, AiError } from './ai.js';
@@ -138,7 +138,6 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       hash,
       first || isAdmin ? 1 : 0
     );
-    if (first) await adoptLegacyData(db, row.id);
     return freshUser(row.id);
   }
 

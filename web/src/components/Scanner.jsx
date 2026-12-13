@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BarcodeDetector as ZXingDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
 
-// WASM-Datei selbst ausliefern statt vom CDN zu laden (funktioniert auch offline auf dem Pi)
+// WASM-Datei selbst ausliefern statt vom CDN zu laden (funktioniert auch offline)
 prepareZXingModule({
   overrides: {
     locateFile: (path, prefix) => (path.endsWith('.wasm') ? wasmUrl : prefix + path),

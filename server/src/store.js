@@ -1,6 +1,6 @@
 /**
  * Eine kleine, asynchrone Datenbank-Schnittstelle, damit derselbe App-Code
- * auf dem Pi (node:sqlite) und auf Cloudflare Workers (D1) läuft.
+ * lokal und in den Tests (node:sqlite) und auf Cloudflare Workers (D1) läuft.
  *
  *   get(sql, ...params)   -> erste Zeile oder null
  *   all(sql, ...params)   -> alle Zeilen
