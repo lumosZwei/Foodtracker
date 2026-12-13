@@ -1,4 +1,4 @@
-// Gemeinsames Schema und Helfer für node:sqlite (Pi) und D1 (Cloudflare). Keine Node-Importe hier.
+// Gemeinsames Schema und Helfer für node:sqlite (lokal und Tests) und D1 (Cloudflare). Keine Node-Importe hier.
 
 import { GYM_TABLES } from './gym.js';
 
@@ -126,20 +126,6 @@ export async function ensureSchema(store) {
     JSON.stringify(SCHEMA_VERSION)
   );
   await store.run("DELETE FROM sessions WHERE expires_at < datetime('now')");
-}
-
-/**
- * Daten aus der Zeit vor den Konten (user_id NULL) gehören dem ersten Konto.
- * Wird beim Anlegen des ersten Nutzers aufgerufen.
- */
-export async function adoptLegacyData(db, userId) {
-  await db.run('UPDATE entries SET user_id = ? WHERE user_id IS NULL', userId);
-  await db.run('UPDATE weights SET user_id = ? WHERE user_id IS NULL', userId);
-  const legacyProfile = await getSetting(db, 'profile');
-  if (legacyProfile) {
-    await db.run('UPDATE users SET profile = ? WHERE id = ?', JSON.stringify(legacyProfile), userId);
-    await db.run("DELETE FROM settings WHERE key = 'profile'");
-  }
 }
 
 export async function getSetting(db, key, fallback = null) {

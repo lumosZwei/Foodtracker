@@ -1,3 +1,4 @@
+// Lokaler Entwicklungsserver mit SQLite. In Produktion läuft die App als Worker (worker.js).
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { existsSync } from 'node:fs';
@@ -23,7 +24,7 @@ if (existsSync(webDist)) {
   console.warn(`Kein Frontend-Build unter ${webDist} gefunden. Nur die API läuft.`);
 }
 
-serve({ fetch: app.fetch, port, hostname: process.env.HOST || '0.0.0.0' }, (info) => {
+serve({ fetch: app.fetch, port, hostname: process.env.HOST || '127.0.0.1' }, (info) => {
   console.log(`Bissen läuft auf http://localhost:${info.port}`);
   if (!process.env.DEEPSEEK_API_KEY) console.warn('Hinweis: DEEPSEEK_API_KEY fehlt, die KI-Eingabe ist deaktiviert.');
 });

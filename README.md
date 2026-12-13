@@ -1,6 +1,6 @@
 # Bissen
 
-Bissen ist ein Kalorien- und Trainings-Tracker als Web-App (PWA), die man auf dem Handy wie eine normale App installiert. Die Idee war eine kostenlose Alternative zu Apps wie Yazio, ohne Werbung und ohne Abo. Er läuft wahlweise auf einem Raspberry Pi zu Hause oder kostenlos auf Cloudflare Workers.
+Bissen ist ein Kalorien- und Trainings-Tracker als Web-App (PWA), die man auf dem Handy wie eine normale App installiert. Die Idee war eine kostenlose Alternative zu Apps wie Yazio, ohne Werbung und ohne Abo. Sie läuft im kostenlosen Plan von Cloudflare Workers.
 
 Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in freiem Text ein. Aus "2 Brötchen mit Butter und ein Cappuccino" macht ein Sprachmodell (DeepSeek) einzelne Einträge mit Nährwerten, die man vor dem Speichern prüft. Das kostet ein paar Cent im Monat. Durch die App führt Krümel, ein Hamster, der Tipps gibt und Nüsse für jeden Tag in Folge sammelt.
 
@@ -31,8 +31,8 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 flowchart LR
   Handy["Browser / PWA<br>React + Vite"] -->|/api| API["Hono-App<br>server/src/app.js"]
   API --> Store["store.js"]
-  Store -->|Pi| SQLite["node:sqlite"]
-  Store -->|Cloudflare| D1["D1"]
+  Store -->|Produktion| D1["D1"]
+  Store -->|lokal, Tests| SQLite["node:sqlite"]
   API --> OFF["Open Food Facts"]
   API --> DS["DeepSeek API"]
   Cron["Cron"] --> Push["Web Push"]
@@ -42,14 +42,13 @@ flowchart LR
 | Teil | Technik |
 | --- | --- |
 | `web/` | React 19 und Vite, als PWA mit Service Worker |
-| `server/` | [Hono](https://hono.dev). Auf dem Pi mit Node.js und SQLite, auf Cloudflare als Worker mit D1 |
-| `server/test/` | 34 Tests mit dem eingebauten Test-Runner von Node |
-| `deploy/` | systemd-Dienst, Installations-, Update- und Backup-Skript für den Pi |
+| `server/` | [Hono](https://hono.dev) als Cloudflare Worker mit D1. Lokal läuft derselbe Code mit Node.js und SQLite. |
+| `server/test/` | 33 Tests mit dem eingebauten Test-Runner von Node |
 | `.github/workflows/` | CI (Tests und Build bei jedem Push) und ein stündlicher Erreichbarkeits-Check |
 
 ## Entscheidungen
 
-Derselbe Server-Code läuft auf dem Pi und auf Cloudflare. `server/src/store.js` ist eine kleine asynchrone Schnittstelle (`get`, `all`, `run`, `batch`) mit je einer Umsetzung für `node:sqlite` und für D1. Die Routen wissen nicht, wo sie laufen. Lokal und in den Tests reicht deshalb Node ohne Cloudflare-Konto.
+Derselbe Server-Code läuft auf Cloudflare und lokal in Node. `server/src/store.js` ist eine kleine asynchrone Schnittstelle (`get`, `all`, `run`, `batch`) mit je einer Umsetzung für `node:sqlite` und für D1. Die Routen wissen nicht, wo sie laufen. Lokal und in den Tests reicht deshalb Node ohne Cloudflare-Konto.
 
 Hono statt Express, weil Hono auf Web-Standards (`Request`, `Response`) aufbaut und ohne Anpassung in Node und in Workers läuft.
 
@@ -74,43 +73,7 @@ npm test                # Server-Tests
 
 Beim ersten Öffnen legt man ein Konto an, das automatisch Admin ist.
 
-## Auf einem Raspberry Pi betreiben
-
-Getestet mit einem Pi 3B+ (1 GB RAM) und Raspberry Pi OS Lite (64-Bit).
-
-```bash
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs git
-git clone https://github.com/lumosZwei/Foodtracker.git bissen
-cd bissen
-./deploy/install.sh             # Abhängigkeiten, Build, .env und systemd-Dienst "bissen"
-nano .env                       # DEEPSEEK_API_KEY=sk-...
-sudo systemctl restart bissen
-```
-
-Einen Key gibt es unter [platform.deepseek.com](https://platform.deepseek.com/api_keys). Das Modell wählt `DEEPSEEK_MODEL`, die aktuellen IDs stehen unter [Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing).
-
-Kamera und App-Installation brauchen HTTPS. Am einfachsten geht das mit [Tailscale](https://tailscale.com), dann ist die App nur für die eigenen Geräte erreichbar und am Router muss kein Port offen sein. In der Tailscale-Adminkonsole unter *DNS* vorher MagicDNS und HTTPS Certificates einschalten.
-
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up
-sudo tailscale serve --bg 8787
-```
-
-Danach läuft die App unter `https://<pi-name>.<dein-tailnet>.ts.net`. Auf dem iPhone installiert man sie in Safari über *Teilen → Zum Home-Bildschirm*, auf Android in Chrome über *App installieren*.
-
-Pflege:
-
-```bash
-./deploy/update.sh             # neueste Version holen und neu starten
-./deploy/backup.sh             # Datenbank nach backups/ sichern (behält 30 Stück)
-journalctl -u bissen -f        # Logs ansehen
-```
-
-Für ein tägliches Backup per `crontab -e`: `0 3 * * * /home/pi/bissen/deploy/backup.sh`
-
-## Auf Cloudflare Workers betreiben
+## Auf Cloudflare Workers veröffentlichen
 
 Im kostenlosen Workers-Plan liegt das Frontend als statische Dateien bei Cloudflare, die API läuft als Worker und die Daten in D1.
 
@@ -119,7 +82,7 @@ Im kostenlosen Workers-Plan liegt das Frontend als statische Dateien bei Cloudfl
 3. `DEEPSEEK_API_KEY` im Worker unter *Settings → Variables and Secrets* als Secret anlegen.
 4. Jeder Push auf `main` baut und veröffentlicht die App neu.
 
-Die Seite ist dann öffentlich. Das erste Konto direkt nach dem Deploy anlegen und die Selbst-Registrierung ausgeschaltet lassen.
+Die Seite ist dann öffentlich. Das erste Konto direkt nach dem Deploy anlegen und die Selbst-Registrierung ausgeschaltet lassen. Auf dem iPhone installiert man die App in Safari über *Teilen → Zum Home-Bildschirm*, auf Android in Chrome über *App installieren*.
 
 Der freie Plan erlaubt 100.000 Aufrufe am Tag, 10 ms Rechenzeit pro Aufruf und 5 GB in D1. Für ein paar Personen reicht das.
 

@@ -1,6 +1,6 @@
-// Läuft auf Node (Pi) und auf Cloudflare Workers: nur Web Crypto, kein node:crypto.
+// Läuft auf Node (lokal, Tests) und auf Cloudflare Workers: nur Web Crypto, kein node:crypto.
 const enc = new TextEncoder();
-// PBKDF2-SHA256 mit 100.000 Runden: das Maximum, das Workers erlaubt, und auf dem Pi noch flott
+// PBKDF2-SHA256 mit 100.000 Runden: das Maximum, das Workers erlaubt
 const PBKDF2_ITERATIONS = 100_000;
 const KEYLEN = 32;
 export const SESSION_DAYS = 180;
@@ -36,16 +36,6 @@ export async function verifyPassword(password, stored) {
   const expected = unb64(keyB64);
   if (kind === 'pbkdf2') {
     return equalBytes(await pbkdf2(password, unb64(saltB64), Number(n), expected.length), expected);
-  }
-  if (kind === 'scrypt') {
-    // Konten aus älteren Versionen auf dem Pi
-    const { scrypt } = await import('node:crypto');
-    const key = await new Promise((resolve, reject) =>
-      scrypt(password, unb64(saltB64), expected.length, { N: Number(n), r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (err, k) =>
-        err ? reject(err) : resolve(new Uint8Array(k))
-      )
-    );
-    return equalBytes(key, expected);
   }
   return false;
 }

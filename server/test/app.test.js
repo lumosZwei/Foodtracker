@@ -5,7 +5,6 @@ import { createApp } from '../src/app.js';
 import { computeTargets } from '../src/nutrition.js';
 import { normalizeProduct } from '../src/off.js';
 import { sanitizeItems } from '../src/ai.js';
-import { setSetting } from '../src/db.js';
 
 function client(app) {
   let cookie = '';
@@ -214,20 +213,6 @@ test('Letzter Admin bleibt erhalten', async () => {
   assert.equal((await a(`/api/admin/users/${me.id}`, { method: 'PATCH', body: { isAdmin: false } })).status, 400);
   assert.equal((await a('/api/account', { method: 'DELETE', body: { password: 'geheim123' } })).status, 400);
   assert.equal((await a(`/api/admin/users/${me.id}`, { method: 'DELETE' })).status, 400);
-});
-
-test('Alte Daten (vor Konten) gehen an das erste Konto', async () => {
-  const { app, db } = base();
-  db.prepare("INSERT INTO entries (date, meal, name, kcal) VALUES ('2026-12-01', 'lunch', 'Alt', 500)").run();
-  db.prepare("INSERT INTO weights (user_id, date, kg) VALUES (NULL, '2026-12-01', 85)").run();
-  await setSetting(db, 'profile', { sex: 'female', age: 40 });
-  const a = client(app);
-  await a('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
-  assert.equal((await (await a('/api/day/2026-12-01')).json()).entries[0].name, 'Alt');
-  assert.equal((await (await a('/api/weights')).json())[0].kg, 85);
-  const p = await (await a('/api/profile')).json();
-  assert.equal(p.configured, true);
-  assert.equal(p.profile.sex, 'female');
 });
 
 test('KI-Endpunkt', async () => {

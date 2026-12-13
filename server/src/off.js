@@ -2,7 +2,7 @@
 import { r1 } from './nutrition.js';
 
 const BASE = globalThis.process?.env?.OFF_BASE_URL || 'https://world.openfoodfacts.org';
-const UA = 'Bissen/0.1 (self-hosted calorie tracker)';
+const UA = 'Bissen/0.1 (calorie tracker)';
 const FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity,serving_size,quantity';
 
 /** Normalisiert ein OFF-Produkt auf unser Format (Werte pro 100 g). */
