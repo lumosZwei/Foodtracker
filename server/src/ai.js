@@ -39,7 +39,7 @@ export function sanitizeItems(raw) {
     }));
 }
 
-export async function parseMealText(text, env = process.env) {
+export async function parseMealText(text, env = globalThis.process?.env ?? {}) {
   const apiKey = env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiError('Kein DEEPSEEK_API_KEY in der .env hinterlegt.', 503);
   const base = (env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');

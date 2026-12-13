@@ -1,0 +1,40 @@
+// Konfiguration für Cloudflare Workers (kostenloser Plan).
+// Workers Builds baut mit "npm run build" und veröffentlicht mit "npx wrangler deploy".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "foodtracker",
+  "main": "server/src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bissen",
+      "database_id": "4c372196-29f7-4a20-9a1e-d5df72eb5abd"
+    }
+  ],
+  "vars": {
+    "DEEPSEEK_MODEL": "deepseek-chat",
+    "DEEPSEEK_BASE_URL": "https://api.deepseek.com"
+  },
+  // Vorschau-Builds für Pull Requests nutzen eine eigene, leere Datenbank
+  "previews": {
+    "vars": {
+      "DEEPSEEK_MODEL": "deepseek-chat",
+      "DEEPSEEK_BASE_URL": "https://api.deepseek.com"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "bissen-preview",
+        "database_id": "a248942f-dc9d-415f-b42b-53d137b2136d"
+      }
+    ]
+  },
+  "observability": { "enabled": true }
+}
