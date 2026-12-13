@@ -18,6 +18,9 @@
       "database_id": "4c372196-29f7-4a20-9a1e-d5df72eb5abd"
     }
   ],
+  // Wöchentliches Backup in KV (60 Tage aufbewahrt), siehe server/src/backup.js
+  "kv_namespaces": [{ "binding": "BACKUPS", "id": "eb65e702cde9471090c91ee8046e6c62" }],
+  "triggers": { "crons": ["17 3 * * 1"] },
   "vars": {
     "DEEPSEEK_MODEL": "deepseek-chat",
     "DEEPSEEK_BASE_URL": "https://api.deepseek.com"
