@@ -96,6 +96,12 @@ Grenzen des kostenlosen Plans: 100.000 API-Aufrufe pro Tag, 10 ms Rechenzeit pro
 
 Lokal testen: `npm run build && npx wrangler dev`, dann läuft alles mit einer lokalen D1 auf Port 8787.
 
+### Backup und Überwachung
+
+- **Backup:** Jeden Montag um 03:17 UTC legt der Worker eine SQL-Datei mit Konten, Einträgen und Gewichten im KV-Namespace `bissen-backups` ab (`backup-JJJJ-MM-TT.sql`, 60 Tage aufbewahrt). Zurückspielen: Datei im Dashboard unter *Storage & Databases → KV* herunterladen, dann `npx wrangler d1 execute bissen --remote --file backup-….sql`. Für die letzten 7 Tage geht es auch minutengenau mit D1 Time Travel: `npx wrangler d1 time-travel restore bissen --timestamp=…`.
+- **Ausfall-Alarm:** Die GitHub Action *Erreichbarkeit* prüft stündlich die Seite. Ist sie nicht erreichbar, öffnet sie ein Issue mit dem Label `ausfall`, das sich von selbst schließt, sobald die Seite wieder läuft.
+- **Schutz:** Login-Sperre nach 10 Fehlversuchen in 15 Minuten, höchstens 5 Registrierungen pro Stunde und IP, und 200 KI-Anfragen pro Nutzer und Tag.
+
 ## Pflege
 
 ```bash

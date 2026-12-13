@@ -361,3 +361,29 @@ test('Push-Abo nur für bekannte Dienste', async () => {
   assert.equal((await req('/api/push', { method: 'POST', body: { endpoint: 'https://fcm.googleapis.com/fcm/send/x', tz: 'Mars/Base' } })).status, 201);
   assert.equal((await db.get('SELECT tz FROM push_subs')).tz, 'Europe/Berlin');
 });
+
+test('Backup lässt sich in eine leere Datenbank einspielen', async () => {
+  const { dumpSql, weeklyJob } = await import('../src/backup.js');
+  const { db, req } = setup();
+  await req('/api/entries', { method: 'POST', body: { date: '2026-12-01', meal: 'lunch', name: "Bauer's Brot", kcal: 250 } });
+  await req('/api/weights', { method: 'POST', body: { date: '2026-12-01', kg: 80 } });
+  const stored = {};
+  await weeklyJob(db, { put: async (k, v) => (stored[k] = v) });
+  const sql = Object.values(stored)[0];
+  assert.equal(sql, await dumpSql(db));
+
+  const fresh = openDb(':memory:');
+  fresh.raw.exec(sql);
+  assert.equal((await fresh.get('SELECT name FROM entries')).name, "Bauer's Brot");
+  assert.equal((await fresh.get('SELECT kg FROM weights')).kg, 80);
+  assert.equal((await fresh.get('SELECT username FROM users')).username, 'lukas');
+});
+
+test('KI-Tageslimit und Begrenzung großer Eintragslisten', async () => {
+  const { db, req } = setup();
+  await req('/api/session');
+  await db.run("INSERT INTO rate_limits (key, first, count) VALUES ('ai:1', unixepoch(), 200)");
+  assert.equal((await req('/api/ai/parse', { method: 'POST', body: { text: 'Apfel' } })).status, 429);
+  const many = Array.from({ length: 101 }, () => ({ date: '2026-12-01', meal: 'lunch', name: 'x', kcal: 1 }));
+  assert.equal((await req('/api/entries', { method: 'POST', body: many })).status, 400);
+});
