@@ -1,7 +1,7 @@
 // Wöchentliches Backup als SQL-Datei. Wiederherstellen:
 //   npx wrangler d1 execute bissen --remote --file bissen-backup.sql
 // Sitzungen, Zähler und der Produkt-Cache fehlen absichtlich: sie bauen sich von selbst neu auf.
-const TABLES = ['settings', 'users', 'entries', 'weights', 'water', 'favorites', 'friends', 'push_subs'];
+const TABLES = ['settings', 'users', 'entries', 'weights', 'workout_sets', 'activities', 'water', 'favorites', 'friends', 'push_subs'];
 
 const sqlValue = (v) => (v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
 

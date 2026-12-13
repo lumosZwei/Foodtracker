@@ -6,6 +6,7 @@ import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from
 import { searchProducts, getProduct } from './off.js';
 import { parseMealText, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
+import { gymDay, gymRoutes } from './gym.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -331,7 +332,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const { profile } = userProfile(await freshUser(uid(c)));
     const streak = await computeStreak(db, uid(c), date);
     const water = (await db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date))?.ml ?? 0;
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, water });
+    const { burned, trained } = await gymDay(db, uid(c), date);
+    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, water, burned, trained });
   });
 
   // --- Wasser ---
@@ -629,6 +631,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       profile: userProfile(user).profile,
       entries: await db.all('SELECT * FROM entries WHERE user_id = ? ORDER BY date, id', user.id),
       weights: await db.all('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date', user.id),
+      workoutSets: await db.all('SELECT date, exercise, reps, kg FROM workout_sets WHERE user_id = ? ORDER BY date, id', user.id),
+      activities: await db.all('SELECT date, type, minutes, kcal FROM activities WHERE user_id = ? ORDER BY date, id', user.id),
       water: await db.all('SELECT date, ml FROM water WHERE user_id = ? ORDER BY date', user.id),
       favorites: await db.all('SELECT name, items FROM favorites WHERE user_id = ? ORDER BY id', user.id),
     });
@@ -654,6 +658,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     c.header('Content-Disposition', `attachment; filename="bissen-${user.username}-${new Date().toISOString().slice(0, 10)}.csv"`);
     return c.body('\ufeff' + lines.join('\r\n') + '\r\n'); // BOM, damit Excel Umlaute erkennt
   });
+
+  gymRoutes(app, db, uid);
 
   return app;
 }

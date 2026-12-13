@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import Today from './components/Today.jsx';
 import Progress from './components/Progress.jsx';
+import Gym from './components/Gym.jsx';
 import Profile from './components/Profile.jsx';
 import Account from './components/Account.jsx';
 import Login from './components/Login.jsx';
@@ -9,6 +10,7 @@ import { MascotSays } from './components/Mascot.jsx';
 
 const TABS = [
   { id: 'today', label: 'Tagebuch', icon: '📒' },
+  { id: 'gym', label: 'Training', icon: '🏋️' },
   { id: 'progress', label: 'Verlauf', icon: '📈' },
   { id: 'profile', label: 'Profil', icon: '🐹' },
 ];
@@ -66,6 +68,7 @@ export default function App() {
   return (
     <main className="app" key={user.id}>
       {tab === 'today' && <Today aiEnabled={session.aiEnabled} user={user} />}
+      {tab === 'gym' && <Gym />}
       {tab === 'progress' && <Progress targets={profile.targets} />}
       {tab === 'profile' && (
         <>

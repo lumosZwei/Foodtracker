@@ -1,5 +1,7 @@
 // Gemeinsames Schema und Helfer für node:sqlite (Pi) und D1 (Cloudflare). Keine Node-Importe hier.
 
+import { GYM_TABLES } from './gym.js';
+
 export const SCHEMA_VERSION = 2;
 
 export const TABLES = `
@@ -102,7 +104,7 @@ export const INDEXES = `
       kg REAL NOT NULL,
       PRIMARY KEY (user_id, date)
     );
-`;
+${GYM_TABLES}`;
 
 /** Zerlegt das Schema in einzelne Anweisungen (für D1, das kein Multi-Statement-exec mit Kommentaren mag). */
 function statements(sql) {
