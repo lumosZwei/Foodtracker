@@ -269,3 +269,45 @@ test('Serie (Tage in Folge)', async () => {
   assert.equal((await (await req('/api/day/2026-12-10')).json()).streak, 4);
   assert.equal((await (await req('/api/day/2026-12-12')).json()).streak, 0);
 });
+
+test('Gym: Sätze, Rekord, Verlauf und Trainingskalorien im Tagebuch', async () => {
+  const { req } = setup();
+  const date = '2026-12-01';
+  let r = await req('/api/gym/sets', { method: 'POST', body: { date, exercise: 'Bankdrücken', reps: 10, kg: 60 } });
+  assert.equal(r.status, 201);
+  assert.equal((await r.json()).record, false); // erster Satz ist noch kein Rekord
+  r = await req('/api/gym/sets', { method: 'POST', body: { date, exercise: 'bankdrücken', reps: 5, kg: 70 } });
+  assert.equal((await r.json()).record, true);
+  r = await req('/api/gym/sets', { method: 'POST', body: { date, exercise: 'Bankdrücken', reps: 0, kg: 70 } });
+  assert.equal(r.status, 400);
+
+  const hist = await (await req(`/api/gym/exercise?name=${encodeURIComponent('Bankdrücken')}`)).json();
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].kg, 70);
+  assert.equal(hist[0].sets, 2);
+  assert.equal(hist[0].volume, 950);
+  assert.equal(hist[0].e1rm, 81.7); // 70 × (1 + 5/30)
+
+  // 60 min Krafttraining bei 80 kg (Standardprofil): 5 MET × 80 × 1 h
+  r = await req('/api/gym/activities', { method: 'POST', body: { date, type: 'strength', minutes: 60 } });
+  assert.equal((await r.json()).kcal, 400);
+  r = await req('/api/gym/activities', { method: 'POST', body: { date, type: 'running', minutes: 30, kcal: 333 } });
+  assert.equal((await r.json()).kcal, 333);
+
+  const day = await (await req(`/api/day/${date}`)).json();
+  assert.equal(day.burned, 733);
+  assert.equal(day.trained, true);
+  assert.equal((await (await req('/api/day/2026-12-02')).json()).trained, false);
+
+  const ex = await (await req('/api/gym/exercises')).json();
+  assert.equal(ex.length, 1);
+  assert.equal(ex[0].kg, 70);
+});
+
+test('Gym: fremde Sätze lassen sich nicht löschen', async () => {
+  const { db, req } = setup();
+  await req('/api/gym/sets', { method: 'POST', body: { date: '2026-12-01', exercise: 'Kniebeuge', reps: 5, kg: 100 } });
+  const other = await db.get("INSERT INTO users (username, password_hash) VALUES ('anna', 'x') RETURNING id");
+  const { id } = await db.get("INSERT INTO workout_sets (user_id, date, exercise, reps, kg) VALUES (?, '2026-12-01', 'Curls', 10, 10) RETURNING id", other.id);
+  assert.equal((await req(`/api/gym/sets/${id}`, { method: 'DELETE' })).status, 404);
+});

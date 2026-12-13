@@ -3,11 +3,11 @@ import { api } from '../api.js';
 import { addDays, fmt, isoDate } from '../util.js';
 import { MascotSays } from './Mascot.jsx';
 
-function LineChart({ points, height = 160 }) {
+export function LineChart({ points, height = 160, label = 'Gewichtsverlauf', emptyText = 'Trag mindestens zwei Gewichte ein, dann male ich dir hier eine Kurve.' }) {
   if (points.length < 2)
     return (
       <MascotSays mood="normal" size={60} bounce={false}>
-        Trag mindestens zwei Gewichte ein, dann male ich dir hier eine Kurve.
+        {emptyText}
       </MascotSays>
     );
   const w = 320;
@@ -21,7 +21,7 @@ function LineChart({ points, height = 160 }) {
   const y = (v) => height - pad - ((v - min) / (max - min)) * (height - pad * 2);
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${w} ${height}`} className="chart" role="img" aria-label="Gewichtsverlauf">
+    <svg viewBox={`0 0 ${w} ${height}`} className="chart" role="img" aria-label={label}>
       <text x={4} y={y(max) + 4} className="axis">{max}</text>
       <text x={4} y={y(min) + 4} className="axis">{min}</text>
       <line x1={pad} x2={w - pad} y1={y(max)} y2={y(max)} className="grid" />
