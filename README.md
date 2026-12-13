@@ -127,4 +127,4 @@ Lokal mit Workers-Umgebung testen: `npm run build && npx wrangler dev` (lokale D
 
 Backups: Jeden Montag um 03:17 UTC legt der Worker `backup-JJJJ-MM-TT.sql` im KV-Namespace ab und hebt es 60 Tage auf. Zurückspielen mit `npx wrangler d1 execute bissen --remote --file backup-….sql`. Für die letzten 7 Tage geht auch D1 Time Travel: `npx wrangler d1 time-travel restore bissen --timestamp=…`.
 
-Ausfall-Alarm: Der Workflow *Erreichbarkeit* fragt stündlich die Adresse aus der Repository-Variable `UPTIME_URL` ab (zum Beispiel `https://…/api/session`). Ist die Seite nicht erreichbar, öffnet er ein Issue mit dem Label `ausfall` und schließt es wieder, sobald sie antwortet. Ohne die Variable läuft der Check nicht.
+Ausfall-Alarm: Der Workflow *Erreichbarkeit* fragt stündlich die Adresse aus dem Repository-Secret `UPTIME_URL` ab (zum Beispiel `https://…/api/session`). Ist die Seite nicht erreichbar, öffnet er ein Issue mit dem Label `ausfall` und schließt es wieder, sobald sie antwortet. Ohne das Secret wird der Check übersprungen.

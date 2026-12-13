@@ -1,7 +1,7 @@
 # Prüft stündlich, ob Bissen erreichbar ist. Fällt die Seite aus, öffnet sich ein Issue
 # (GitHub schickt dir dazu eine Benachrichtigung). Läuft sie wieder, wird das Issue geschlossen.
-# Die Adresse steht als Repository-Variable UPTIME_URL (Settings → Secrets and variables → Actions → Variables),
-# damit sie nicht im Code steht. Ohne die Variable läuft der Check nicht.
+# Die Adresse steht als Repository-Secret UPTIME_URL (Settings → Secrets and variables → Actions),
+# damit sie weder im Code noch in den Logs auftaucht. Ohne das Secret wird der Check übersprungen.
 name: Erreichbarkeit
 
 on:
@@ -13,19 +13,19 @@ permissions:
   issues: write
 
 env:
-  URL: ${{ vars.UPTIME_URL }}
+  URL: ${{ secrets.UPTIME_URL }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 
 jobs:
   check:
-    if: ${{ vars.UPTIME_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - name: Seite abfragen
         id: ping
         run: |
+          [ -z "$URL" ] && { echo "UPTIME_URL fehlt, Check übersprungen"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
           # drei Versuche, damit ein kurzer Wackler keinen Alarm auslöst
           for i in 1 2 3; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL" || true)
@@ -35,6 +35,7 @@ jobs:
           echo "up=false" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Issue öffnen oder schließen
+        if: steps.ping.outputs.skip != 'true'
         run: |
           open=$(gh issue list --label ausfall --state open --json number --jq '.[0].number')
           if [ "${{ steps.ping.outputs.up }}" = true ]; then
