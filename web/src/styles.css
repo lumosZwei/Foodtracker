@@ -288,8 +288,8 @@ summary { cursor: pointer; color: var(--accent); }
 /* Wasser */
 .water-row { display: flex; align-items: center; gap: 8px; }
 .water-row .icon { font-weight: 900; color: var(--accent); flex: none; }
-.glasses { flex: 1; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
-.glass { font-size: 1.35rem; cursor: pointer; opacity: 0.25; filter: grayscale(1); transition: opacity 0.15s; }
+.glasses { flex: 1; display: flex; flex-wrap: wrap; justify-content: center; }
+.glass { font-size: 1.15rem; cursor: pointer; opacity: 0.25; filter: grayscale(1); transition: opacity 0.15s; }
 .glass.on { opacity: 1; filter: none; }
 
 /* Favoriten */
@@ -309,3 +309,4 @@ summary { cursor: pointer; color: var(--accent); }
 .review-line + .review-line { margin-top: 4px; }
 .leaderboard { padding: 0; }
 .leaderboard li.me { font-weight: 900; }
+.list.compact li > button.link { width: auto; padding: 0 4px; }
