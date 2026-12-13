@@ -284,3 +284,17 @@ summary { cursor: pointer; color: var(--accent); }
   box-shadow: 0 4px 0 var(--edge); display: flex; flex-direction: column; align-items: flex-start; padding: 6px; min-width: 170px;
 }
 .user-actions[open] > div .link { padding: 8px 10px; width: 100%; text-align: left; }
+
+/* Wasser */
+.water-row { display: flex; align-items: center; gap: 8px; }
+.water-row .icon { font-weight: 900; color: var(--accent); flex: none; }
+.glasses { flex: 1; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; }
+.glass { font-size: 1.35rem; cursor: pointer; opacity: 0.25; filter: grayscale(1); transition: opacity 0.15s; }
+.glass.on { opacity: 1; filter: none; }
+
+/* Favoriten */
+.list li.fav { display: flex; align-items: center; }
+.list li.fav > button:first-child { flex: 1; min-width: 0; }
+.list li.fav > button.link { width: auto; padding: 0 6px; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs button { white-space: nowrap; }

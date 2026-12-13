@@ -46,6 +46,7 @@ export function computeTargets(profile) {
     protein: Math.round((kcal * m.protein) / 100 / 4),
     carbs: Math.round((kcal * m.carbs) / 100 / 4),
     fat: Math.round((kcal * m.fat) / 100 / 9),
+    water: Math.round((p.weightKg * 35) / 250) * 250, // ml, Faustregel 35 ml je kg
   };
 }
 

@@ -353,6 +353,45 @@ function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
   );
 }
 
+function FavoritesTab({ onAddMany }) {
+  const [favs, setFavs] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    api.get('/favorites').then(setFavs).catch((err) => setError(err.message));
+  }, []);
+  async function remove(f) {
+    if (!window.confirm(`„${f.name}" aus den Favoriten löschen?`)) return;
+    await api.del(`/favorites/${f.id}`);
+    setFavs(favs.filter((x) => x.id !== f.id));
+  }
+  if (error) return <p className="error">{error}</p>;
+  if (!favs) return <p className="muted">Lädt…</p>;
+  if (!favs.length)
+    return (
+      <MascotSays mood="normal" size={60} bounce={false}>
+        Noch keine Favoriten. Tipp im Tagebuch bei einer Mahlzeit auf ⭐, dann kannst du sie hier mit einem Tipp wieder eintragen.
+      </MascotSays>
+    );
+  return (
+    <ul className="list">
+      {favs.map((f) => (
+        <li key={f.id} className="fav">
+          <button onClick={() => onAddMany(f.items)}>
+            <span>
+              {f.name}
+              <span className="muted small"> · {f.items.map((i) => i.name).join(', ')}</span>
+            </span>
+            <span className="muted small">{fmt(f.items.reduce((s, i) => s + i.kcal, 0))} kcal</span>
+          </button>
+          <button className="link small" onClick={() => remove(f)} aria-label={`${f.name} löschen`}>
+            ✕
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ManualTab({ onAdd }) {
   const [f, setF] = useState({ name: '', amount_g: '', kcal: '', protein: '', carbs: '', fat: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -434,8 +473,9 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
     { id: 'search', label: '🔎 Suche' },
     { id: 'scan', label: '📷 Scan' },
     { id: 'ai', label: '✨ KI' },
+    { id: 'favorites', label: '⭐ Favoriten' },
     { id: 'manual', label: '✏️ Manuell' },
-  ].filter(Boolean);
+  ];
 
   return (
     <Sheet onClose={onClose} title="Hinzufügen">
@@ -476,6 +516,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
             </MascotSays>
           )}
           {mode === 'ai' && aiEnabled && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} autoListen={initialMode === 'voice'} />}
+          {mode === 'favorites' && <FavoritesTab onAddMany={save} />}
           {mode === 'manual' && <ManualTab onAdd={(e) => save([e])} />}
         </>
       )}

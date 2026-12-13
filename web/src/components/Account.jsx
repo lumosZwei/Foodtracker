@@ -228,6 +228,9 @@ export default function Account({ user, onUser, onLogout }) {
         <a className="secondary wide button" href="/api/export">
           Meine Daten exportieren (JSON)
         </a>
+        <a className="secondary wide button" href="/api/export.csv">
+          Einträge als Tabelle (CSV)
+        </a>
         <button className="primary wide" onClick={logout}>
           Abmelden
         </button>

@@ -321,7 +321,54 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const entries = await db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date);
     const { profile } = userProfile(await freshUser(uid(c)));
     const streak = await computeStreak(db, uid(c), date);
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak });
+    const water = (await db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date))?.ml ?? 0;
+    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, water });
+  });
+
+  // --- Wasser ---
+  app.put('/api/water/:date', async (c) => {
+    const date = c.req.param('date');
+    const { ml } = await c.req.json().catch(() => ({}));
+    const v = Math.round(Number(ml));
+    if (!DATE_RE.test(date) || !(v >= 0 && v <= 10000)) return c.json({ error: 'Ungültige Eingabe' }, 400);
+    await db.run(
+      'INSERT INTO water (user_id, date, ml) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET ml = excluded.ml',
+      uid(c),
+      date,
+      v
+    );
+    return c.json({ date, ml: v });
+  });
+
+  // --- Lieblingsmahlzeiten ---
+  app.get('/api/favorites', async (c) => {
+    const rows = await db.all('SELECT id, name, items FROM favorites WHERE user_id = ? ORDER BY name COLLATE NOCASE', uid(c));
+    return c.json(rows.map((r) => ({ ...r, items: JSON.parse(r.items) })));
+  });
+
+  app.post('/api/favorites', async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const name = String(body.name || '').trim().slice(0, 80);
+    if (!name || !Array.isArray(body.items) || !body.items.length || body.items.length > 30) {
+      return c.json({ error: 'Name und Einträge nötig' }, 400);
+    }
+    let items;
+    try {
+      // date/meal sind Platzhalter, damit cleanEntry dieselben Regeln wie beim Eintragen anwendet
+      items = body.items.map((i) => {
+        const { date, meal, ...rest } = cleanEntry({ ...i, date: '2000-01-01', meal: 'snack' });
+        return rest;
+      });
+    } catch (err) {
+      return c.json({ error: err.message }, 400);
+    }
+    const row = await db.get('INSERT INTO favorites (user_id, name, items) VALUES (?, ?, ?) RETURNING id, name', uid(c), name, JSON.stringify(items));
+    return c.json({ ...row, items }, 201);
+  });
+
+  app.delete('/api/favorites/:id', async (c) => {
+    const r = await db.run('DELETE FROM favorites WHERE id = ? AND user_id = ?', Number(c.req.param('id')), uid(c));
+    return r.changes ? c.body(null, 204) : c.json({ error: 'Nicht gefunden' }, 404);
   });
 
   app.post('/api/entries', async (c) => {
@@ -458,7 +505,30 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       profile: userProfile(user).profile,
       entries: await db.all('SELECT * FROM entries WHERE user_id = ? ORDER BY date, id', user.id),
       weights: await db.all('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date', user.id),
+      water: await db.all('SELECT date, ml FROM water WHERE user_id = ? ORDER BY date', user.id),
+      favorites: await db.all('SELECT name, items FROM favorites WHERE user_id = ? ORDER BY id', user.id),
     });
+  });
+
+  // CSV für Excel & Co.: Semikolon und Dezimalkomma, wie deutsche Tabellenprogramme es erwarten
+  app.get('/api/export.csv', async (c) => {
+    const user = await freshUser(uid(c));
+    const rows = await db.all(
+      'SELECT date, meal, name, brand, amount_g, kcal, protein, carbs, fat, source FROM entries WHERE user_id = ? ORDER BY date, id',
+      user.id
+    );
+    const cell = (v) => {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'number') return String(v).replace('.', ',');
+      let t = String(v);
+      if (/^[=+\-@]/.test(t)) t = `'${t}`; // keine Formeln in Excel einschleusen
+      return /[;"'\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const head = ['Datum', 'Mahlzeit', 'Name', 'Marke', 'Menge (g)', 'kcal', 'Eiweiß (g)', 'Kohlenhydrate (g)', 'Fett (g)', 'Quelle'];
+    const lines = [head.join(';'), ...rows.map((r) => Object.values(r).map(cell).join(';'))];
+    c.header('Content-Type', 'text/csv; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="bissen-${user.username}-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return c.body('\ufeff' + lines.join('\r\n') + '\r\n'); // BOM, damit Excel Umlaute erkennt
   });
 
   return app;

@@ -46,6 +46,22 @@ export const TABLES = `
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS water (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      ml INTEGER NOT NULL,
+      PRIMARY KEY (user_id, date)
+    );
+
+    -- Lieblingsmahlzeiten: mehrere Einträge auf einen Tipp
+    CREATE TABLE IF NOT EXISTS favorites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      items TEXT NOT NULL,               -- JSON-Liste von Einträgen ohne date/meal
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Cache für Open-Food-Facts-Produkte (für alle Nutzer gemeinsam)
     CREATE TABLE IF NOT EXISTS foods (
       barcode TEXT PRIMARY KEY,

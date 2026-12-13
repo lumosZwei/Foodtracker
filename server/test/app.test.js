@@ -269,3 +269,45 @@ test('Serie (Tage in Folge)', async () => {
   assert.equal((await (await req('/api/day/2026-12-10')).json()).streak, 4);
   assert.equal((await (await req('/api/day/2026-12-12')).json()).streak, 0);
 });
+
+test('Wasser speichern und im Tag sehen', async () => {
+  const { req } = setup();
+  assert.equal((await req('/api/water/2026-01-05', { method: 'PUT', body: { ml: 750 } })).status, 200);
+  assert.equal((await req('/api/water/2026-01-05', { method: 'PUT', body: { ml: -1 } })).status, 400);
+  const day = await (await req('/api/day/2026-01-05')).json();
+  assert.equal(day.water, 750);
+  assert.ok(day.targets.water > 0);
+});
+
+test('Lieblingsmahlzeit anlegen, listen, löschen', async () => {
+  const { req } = setup();
+  const res = await req('/api/favorites', {
+    method: 'POST',
+    body: { name: 'Mein Frühstück', items: [{ name: 'Haferflocken', amount_g: 60, kcal: 220, protein: 8, carbs: 35, fat: 4, date: 'x' }] },
+  });
+  assert.equal(res.status, 201);
+  const fav = await res.json();
+  assert.equal(fav.items[0].date, undefined);
+  const list = await (await req('/api/favorites')).json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].items[0].kcal, 220);
+  assert.equal((await req('/api/favorites', { method: 'POST', body: { name: 'leer', items: [] } })).status, 400);
+  assert.equal((await req(`/api/favorites/${fav.id}`, { method: 'DELETE' })).status, 204);
+});
+
+test('CSV-Export mit Semikolon, Dezimalkomma und ohne Formeln', async () => {
+  const { req } = setup();
+  await req('/api/entries', {
+    method: 'POST',
+    body: [
+      { date: '2026-01-05', meal: 'lunch', name: 'Nudeln; mit "Soße"', kcal: 500, protein: 12.5 },
+      { date: '2026-01-05', meal: 'snack', name: '=HYPERLINK(1)', kcal: 1 },
+    ],
+  });
+  const res = await req('/api/export.csv');
+  assert.match(res.headers.get('content-type'), /text\/csv/);
+  const lines = (await res.text()).replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1], '2026-01-05;lunch;"Nudeln; mit ""Soße""";;;500;12,5;0;0;manual');
+  assert.match(lines[2], /;"'=HYPERLINK\(1\)";/);
+});
