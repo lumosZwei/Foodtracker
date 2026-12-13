@@ -1,6 +1,6 @@
 # Bissen
 
-Bissen ist ein Kalorien- und Trainings-Tracker als Web-App (PWA), die man auf dem Handy wie eine normale App installiert. Die Idee war eine kostenlose Alternative zu Apps wie Yazio, ohne Werbung und ohne Abo. Sie läuft im kostenlosen Plan von Cloudflare Workers.
+Bissen ist ein Kalorien- und Trainings-Tracker als Web-App (PWA), die man auf dem Handy wie eine normale App installiert. Sie ist kostenlos, ohne Werbung und ohne Abo. Sie läuft im kostenlosen Plan von Cloudflare Workers.
 
 Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in freiem Text ein. Aus "2 Brötchen mit Butter und ein Cappuccino" macht ein Sprachmodell (DeepSeek) einzelne Einträge mit Nährwerten, die man vor dem Speichern prüft. Das kostet ein paar Cent im Monat. Durch die App führt Krümel, ein Hamster, der Tipps gibt und Nüsse für jeden Tag in Folge sammelt.
 
