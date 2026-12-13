@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { mascotSvg, crestSvg } from '../mascot.js';
+import { mascotSvg, iconSvg } from '../mascot.js';
 
 export function Mascot({ mood = 'normal', size = 96, bounce = false, className = '' }) {
   const html = useMemo(() => mascotSvg(mood), [mood]);
@@ -12,9 +12,14 @@ export function Mascot({ mood = 'normal', size = 96, bounce = false, className =
   );
 }
 
-export function Crest({ size = 120 }) {
-  const html = useMemo(() => crestSvg(), []);
-  return <span className="crest" style={{ width: size, height: size * 1.08 }} dangerouslySetInnerHTML={{ __html: html }} />;
+export function Logo({ size = 32, wordmark = true }) {
+  const html = useMemo(() => iconSvg(), []);
+  return (
+    <span className="logo">
+      <span style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: html }} />
+      {wordmark && <span className="logo-text">Bissen</span>}
+    </span>
+  );
 }
 
 /** Krümel mit Sprechblase */

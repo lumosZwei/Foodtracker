@@ -76,31 +76,11 @@ export function mascotSvg(mood = 'happy') {
   </svg>`;
 }
 
-/** Das Wappen: Schild mit Krümel, gekreuzte Gabel und Löffel, Banner */
-export function crestSvg({ banner = 'BISSEN' } = {}) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260" role="img" aria-label="Bissen-Wappen">
-    <g stroke="#c9a46a" stroke-width="9" stroke-linecap="round">
-      <line x1="36" y1="34" x2="204" y2="214"/><line x1="204" y1="34" x2="36" y2="214"/>
-    </g>
-    <g fill="#c9a46a">
-      <path d="M22 16h6v22h4V16h6v22h4V16h6v26c0 8-6 12-13 12s-13-4-13-12z" transform="rotate(-43 36 34)"/>
-      <ellipse cx="204" cy="30" rx="13" ry="18" transform="rotate(43 204 30)"/>
-    </g>
-    <path d="M120 22l78 22v66c0 56-36 92-78 112-42-20-78-56-78-112V44z" fill="#fff4e2"/>
-    <path d="M120 34l66 19v57c0 48-30 79-66 97-36-18-66-49-66-97V53z" fill="#d9532b"/>
-    <path d="M120 34l66 19v57c0 48-30 79-66 97z" fill="#c94a24" opacity=".55"/>
-    <g transform="translate(45 40) scale(.72)">${hamsterHead('happy')}</g>
-    <path d="M18 196h34l-8 14 8 14H18l10-14z" fill="#b8411e"/>
-    <path d="M222 196h-34l8 14-8 14h34l-10-14z" fill="#b8411e"/>
-    <path d="M40 186h160q6 0 6 6v26q0 6-6 6H40q-6 0-6-6v-26q0-6 6-6z" fill="#ffc93c"/>
-    <text x="120" y="213" text-anchor="middle" font-family="'Nunito','Arial Rounded MT Bold',system-ui,sans-serif" font-weight="900" font-size="24" letter-spacing="4" fill="#7a3a14">${banner}</text>
-  </svg>`;
-}
-
-/** App-Icon: Krümel-Kopf auf orangem Grund */
-export function iconSvg() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <rect width="512" height="512" rx="112" fill="#d9532b"/>
-    <g transform="translate(17 22) scale(2.3)">${hamsterHead('happy')}</g>
+/** Logo: angebissener Kreis auf orangem Grund. Bewusst schlicht. */
+export function iconSvg({ rounded = true } = {}) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bissen">
+    <defs><mask id="bite"><rect width="512" height="512" fill="#fff"/><circle cx="411" cy="204" r="36" fill="#000"/><circle cx="378" cy="140" r="36" fill="#000"/><circle cx="318" cy="100" r="36" fill="#000"/></mask></defs>
+    <rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="#ef6a3a"/>
+    <circle cx="256" cy="256" r="150" fill="#fff8ee" mask="url(#bite)"/>
   </svg>`;
 }
