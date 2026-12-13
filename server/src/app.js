@@ -5,6 +5,7 @@ import { getSetting, setSetting, adoptLegacyData } from './schema.js';
 import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
 import { searchProducts, getProduct } from './off.js';
 import { parseMealText, AiError } from './ai.js';
+import { gymDay, gymRoutes } from './gym.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -329,7 +330,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const entries = await db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date);
     const { profile } = userProfile(await freshUser(uid(c)));
     const streak = await computeStreak(db, uid(c), date);
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak });
+    const { burned, trained } = await gymDay(db, uid(c), date);
+    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, burned, trained });
   });
 
   app.post('/api/entries', async (c) => {
@@ -468,8 +470,12 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       profile: userProfile(user).profile,
       entries: await db.all('SELECT * FROM entries WHERE user_id = ? ORDER BY date, id', user.id),
       weights: await db.all('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date', user.id),
+      workoutSets: await db.all('SELECT date, exercise, reps, kg FROM workout_sets WHERE user_id = ? ORDER BY date, id', user.id),
+      activities: await db.all('SELECT date, type, minutes, kcal FROM activities WHERE user_id = ? ORDER BY date, id', user.id),
     });
   });
+
+  gymRoutes(app, db, uid);
 
   return app;
 }

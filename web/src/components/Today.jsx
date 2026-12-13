@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow } from '../util.js';
 import AddFood from './AddFood.jsx';
 import EditEntry from './EditEntry.jsx';
+import ProteinSnacks from './ProteinSnacks.jsx';
 import Ring from './Ring.jsx';
 import { Logo, MascotSays } from './Mascot.jsx';
 import { mascotMessage } from '../tips.js';
@@ -30,6 +31,7 @@ export default function Today({ aiEnabled }) {
   const [day, setDay] = useState(null);
   const [adding, setAdding] = useState(null); // { meal, mode }
   const [editing, setEditing] = useState(null);
+  const [snacks, setSnacks] = useState(false);
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
@@ -45,7 +47,8 @@ export default function Today({ aiEnabled }) {
     load();
   }, [load]);
 
-  const t = day?.targets;
+  // verbrannte Trainingskalorien kommen auf das Tagesziel drauf
+  const t = day?.targets && { ...day.targets, kcal: day.targets.kcal + (day.burned || 0) };
   const totals = day?.totals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const remaining = t ? t.kcal - totals.kcal : 0;
 
@@ -86,6 +89,12 @@ export default function Today({ aiEnabled }) {
               <span className="muted">Ziel</span>
               <strong>{fmt(t.kcal)}</strong>
             </div>
+            {day.burned > 0 && (
+              <div className="kcal-line small">
+                <span className="muted">davon Training</span>
+                <span>🔥 +{fmt(day.burned)}</span>
+              </div>
+            )}
             <MacroBar label="Eiweiß" value={totals.protein} target={t.protein} className="protein" />
             <MacroBar label="Kohlenhydrate" value={totals.carbs} target={t.carbs} className="carbs" />
             <MacroBar label="Fett" value={totals.fat} target={t.fat} className="fat" />
@@ -94,12 +103,17 @@ export default function Today({ aiEnabled }) {
       )}
 
       {day && t && (() => {
-        const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate() });
+        const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate(), trained: day.trained });
         return (
           <MascotSays key={msg.mood + msg.text} mood={msg.mood}>
             {msg.text}
             {day.streak >= 2 && date === isoDate() && (
               <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
+            )}
+            {totals.protein < t.protein * 0.9 && (day.trained || totals.kcal > t.kcal * 0.3) && (
+              <button className="link bubble-extra" onClick={() => setSnacks(true)}>
+                💪 Protein-Snack-Ideen aus dem Supermarkt
+              </button>
             )}
           </MascotSays>
         );
@@ -162,6 +176,7 @@ export default function Today({ aiEnabled }) {
           }}
         />
       )}
+      {snacks && <ProteinSnacks date={date} onClose={() => setSnacks(false)} onAdded={load} />}
       {editing && (
         <EditEntry
           entry={editing}

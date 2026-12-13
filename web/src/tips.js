@@ -1,7 +1,7 @@
 // Was Krümel je nach Tagesstand sagt. Liefert { mood, text }.
 const pick = (list, seed) => list[seed % list.length];
 
-export function mascotMessage({ totals, targets, entries, isToday, hour = new Date().getHours(), seed = new Date().getDate() }) {
+export function mascotMessage({ totals, targets, entries, isToday, trained = false, hour = new Date().getHours(), seed = new Date().getDate() }) {
   const kcal = totals.kcal;
   const goal = targets.kcal;
   const ratio = goal ? kcal / goal : 0;
@@ -12,6 +12,10 @@ export function mascotMessage({ totals, targets, entries, isToday, hour = new Da
     if (hour >= 22 || hour < 5) return { mood: 'sleepy', text: 'Gähn… noch nichts eingetragen. Schnell noch nachholen?' };
     if (hour < 11) return { mood: 'normal', text: pick(['Guten Morgen! Was gab’s zum Frühstück?', 'Moin! Ich hab Hunger auf Daten. Was hast du gegessen?'], seed) };
     return { mood: 'normal', text: 'Hallo! Erzähl mir, was du heute gegessen hast. Ich rechne mit.' };
+  }
+  if (trained && !proteinOk && ratio < 1.1) {
+    const missing = Math.round(targets.protein - totals.protein);
+    return { mood: 'happy', text: `Trainingstag! 💪 Dir fehlen noch ${missing} g Eiweiß. Skyr, Quark oder Harzer Käse helfen deinen Muskeln.` };
   }
   if (ratio > 1.1) return { mood: 'wow', text: pick(['Huch, ein bisschen drüber! Morgen ist ein neuer Tag.', 'Oha, heute war ein Festmahl! Kein Stress, das gleicht sich aus.'], seed) };
   if (ratio >= 0.9) {
