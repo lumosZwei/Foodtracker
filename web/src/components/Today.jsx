@@ -160,6 +160,13 @@ export default function Today({ aiEnabled }) {
             {day.streak >= 2 && date === isoDate() && (
               <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
             )}
+            {date === isoDate() && day.entries.length > 0 && totals.protein < t.protein * 0.7 && (
+              <span className="bubble-extra">
+                <button className="link" onClick={() => setAdding({ meal: 'snack', mode: 'protein' })}>
+                  💪 Eiweiß-Snack-Ideen aus dem Supermarkt
+                </button>
+              </span>
+            )}
           </MascotSays>
         );
       })()}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { addDays, fmt, isoDate } from '../util.js';
 import { MascotSays } from './Mascot.jsx';
+import { weeklyReview } from '../review.js';
 
 function LineChart({ points, height = 160 }) {
   if (points.length < 2)
@@ -99,6 +100,22 @@ export default function Progress({ targets }) {
         <h1>Verlauf</h1>
       </header>
       {error && <p className="error">{error}</p>}
+
+      {(() => {
+        const r = weeklyReview(history, targets, isoDate());
+        return (
+          <section className="card">
+            <h2>Krümels Wochenrückblick</h2>
+            <MascotSays mood={r.mood} size={72}>
+              {r.lines.map((l) => (
+                <span key={l} className="review-line">
+                  {l}
+                </span>
+              ))}
+            </MascotSays>
+          </section>
+        );
+      })()}
 
       <section className="card">
         <div className="card-head">

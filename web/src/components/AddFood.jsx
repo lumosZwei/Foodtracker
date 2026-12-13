@@ -5,6 +5,7 @@ import Scanner from './Scanner.jsx';
 import Sheet from './Sheet.jsx';
 import { Mascot, MascotSays } from './Mascot.jsx';
 import { useSpeech } from '../useSpeech.js';
+import { PROTEIN_SNACKS } from '../snacks.js';
 
 /** Menge wählen und Lebensmittel (Werte pro 100 g) eintragen */
 function PortionPicker({ food, onBack, onAdd }) {
@@ -391,6 +392,31 @@ function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
   );
 }
 
+function ProteinTab({ onPick }) {
+  return (
+    <>
+      <MascotSays mood="happy" size={60} bounce={false}>
+        Eiweiß-Snacks aus dem Supermarkt, sortiert nach Eiweiß pro Kalorie. Die Werte sind Richtwerte, für genaue Zahlen scan den Barcode.
+      </MascotSays>
+      <ul className="list">
+        {PROTEIN_SNACKS.map((f) => (
+          <li key={f.name}>
+            <button onClick={() => onPick(f)}>
+              <span>
+                {f.name}
+                <span className="muted small"> · {f.hint}</span>
+              </span>
+              <span className="muted small nowrap">
+                {fmt(f.protein_100 * f.serving_g / 100)} g E · {fmt(f.kcal_100 * f.serving_g / 100)} kcal
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function FavoritesTab({ onAddMany }) {
   const [favs, setFavs] = useState(null);
   const [error, setError] = useState(null);
@@ -512,6 +538,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
     { id: 'scan', label: '📷 Scan' },
     { id: 'ai', label: '✨ KI' },
     { id: 'favorites', label: '⭐ Favoriten' },
+    { id: 'protein', label: '💪 Protein' },
     { id: 'manual', label: '✏️ Manuell' },
   ];
 
@@ -555,6 +582,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
           )}
           {mode === 'ai' && aiEnabled && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} autoListen={initialMode === 'voice'} />}
           {mode === 'favorites' && <FavoritesTab onAddMany={save} />}
+          {mode === 'protein' && <ProteinTab onPick={setPicked} />}
           {mode === 'manual' && <ManualTab onAdd={(e) => save([e])} />}
         </>
       )}
