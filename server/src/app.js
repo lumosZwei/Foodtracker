@@ -3,7 +3,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { getSetting, setSetting, adoptLegacyData } from './schema.js';
 import { DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
 import { searchProducts, getProduct } from './off.js';
-import { parseMealText, AiError } from './ai.js';
+import { parseMealText, checkImage, AiError } from './ai.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -467,6 +467,11 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const { text } = await c.req.json().catch(() => ({}));
     if (!text || !String(text).trim()) return c.json({ error: 'Text fehlt' }, 400);
     return c.json(await parseMeal(String(text), env));
+  });
+
+  app.post('/api/ai/photo', async (c) => {
+    const { image, text = '' } = await c.req.json().catch(() => ({}));
+    return c.json(await parseMeal(String(text), env, checkImage(image)));
   });
 
   // --- Gewicht ---

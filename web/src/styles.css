@@ -298,3 +298,10 @@ summary { cursor: pointer; color: var(--accent); }
 .list li.fav > button.link { width: auto; padding: 0 6px; }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 .tabs button { white-space: nowrap; }
+
+/* Foto-Schätzung */
+.mic.photo { display: grid; place-items: center; cursor: pointer; }
+.ai-input .mic.photo { bottom: auto; top: 8px; }
+.ai-input:has(.photo) textarea { min-height: 112px; }
+.photo-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.photo-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 2px solid var(--edge); }

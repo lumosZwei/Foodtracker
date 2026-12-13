@@ -39,11 +39,31 @@ export function sanitizeItems(raw) {
     }));
 }
 
-export async function parseMealText(text, env = globalThis.process?.env ?? {}) {
+const PHOTO_HINT = `Der Nutzer schickt ein Foto seiner Mahlzeit, eventuell mit kurzer Beschreibung.
+Erkenne die Lebensmittel auf dem Bild und schätze die Mengen anhand von Tellergröße, Besteck und Verpackungen.
+Ist auf dem Bild kein Essen zu sehen, antworte mit leerer items-Liste und erkläre es in note.`;
+
+/** Bild als data:-URL (jpeg/png/webp/gif, base64). Gibt die URL zurück oder wirft. */
+export function checkImage(image) {
+  if (typeof image !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(image)) {
+    throw new AiError('Ungültiges Bild', 400);
+  }
+  if (image.length > 8_000_000) throw new AiError('Das Bild ist zu groß.', 413);
+  return image;
+}
+
+/** text: Beschreibung (bei Foto optional), image: data:-URL oder null */
+export async function parseMealText(text, env = globalThis.process?.env ?? {}, image = null) {
   const apiKey = env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiError('Kein DEEPSEEK_API_KEY in der .env hinterlegt.', 503);
   const base = (env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
-  const model = env.DEEPSEEK_MODEL || 'deepseek-chat';
+  const model = image ? env.DEEPSEEK_VISION_MODEL || 'deepseek-flash' : env.DEEPSEEK_MODEL || 'deepseek-chat';
+  const userContent = image
+    ? [
+        { type: 'text', text: text.trim() ? `Beschreibung: ${text.slice(0, 500)}` : 'Was ist auf dem Foto?' },
+        { type: 'image_url', image_url: { url: image } },
+      ]
+    : text.slice(0, 1000);
 
   let res;
   try {
@@ -54,10 +74,11 @@ export async function parseMealText(text, env = globalThis.process?.env ?? {}) {
         model,
         temperature: 0.2,
         max_tokens: 1200,
-        response_format: { type: 'json_object' },
+        // shortcut: json_object ist für Bildanfragen nicht dokumentiert, daher dort weggelassen und Codeblöcke unten abgestreift
+        ...(image ? {} : { response_format: { type: 'json_object' } }),
         messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: text.slice(0, 1000) },
+          { role: 'system', content: image ? `${SYSTEM_PROMPT}\n\n${PHOTO_HINT}` : SYSTEM_PROMPT },
+          { role: 'user', content: userContent },
         ],
       }),
       signal: AbortSignal.timeout(45000),
@@ -70,7 +91,7 @@ export async function parseMealText(text, env = globalThis.process?.env ?? {}) {
     throw new AiError(`DeepSeek-Fehler ${res.status}: ${detail.slice(0, 200)}`, res.status === 401 ? 503 : 502);
   }
   const data = await res.json();
-  const content = data.choices?.[0]?.message?.content || '';
+  const content = (data.choices?.[0]?.message?.content || '').replace(/^\s*```(?:json)?|```\s*$/g, '');
   let parsed;
   try {
     parsed = JSON.parse(content);

@@ -185,6 +185,17 @@ function ScanTab({ onPick }) {
   );
 }
 
+/** Foto verkleinern (max. 1280 px, JPEG), damit der Upload auch im Mobilnetz flott ist */
+async function shrinkPhoto(file, max = 1280) {
+  const bmp = await createImageBitmap(file);
+  const f = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * f);
+  canvas.height = Math.round(bmp.height * f);
+  canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.82);
+}
+
 function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
   const [text, setText] = useState('');
   const [items, setItems] = useState(null);
@@ -205,13 +216,28 @@ function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function analyse(e, input = text) {
+  const [photo, setPhoto] = useState(null);
+
+  async function pickPhoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const image = await shrinkPhoto(file);
+      setPhoto(image);
+      analyse(null, text, image);
+    } catch {
+      setError('Das Foto konnte nicht gelesen werden.');
+    }
+  }
+
+  async function analyse(e, input = text, image = photo) {
     e?.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() && !image) return;
     setLoading(true);
     setError(null);
     try {
-      const r = await api.post('/ai/parse', { text: input });
+      const r = image ? await api.post('/ai/photo', { image, text: input }) : await api.post('/ai/parse', { text: input });
       setItems(r.items.map((i) => ({ ...i, keep: true })));
       setNote(r.note);
       if (r.meal) setMeal(r.meal);
@@ -257,7 +283,7 @@ function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
         !items &&
         !loading && (
           <MascotSays mood="normal" size={64} bounce={false}>
-            Beschreib mir, was du gegessen hast, oder tipp aufs 🎤 und sag es mir einfach!
+            Beschreib mir, was du gegessen hast, tipp aufs 🎤 und sag es mir, oder mach mit 📷 ein Foto vom Teller!
           </MascotSays>
         )
       )}
@@ -288,8 +314,20 @@ function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
               {speech.listening ? '■' : '🎤'}
             </button>
           )}
+          <label className="mic photo" aria-label="Foto der Mahlzeit">
+            📷
+            <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} hidden />
+          </label>
         </div>
-        <button className="primary wide" disabled={loading || speech.listening || !text.trim()}>
+        {photo && (
+          <div className="photo-preview">
+            <img src={photo} alt="Dein Foto" />
+            <button type="button" className="link small" onClick={() => setPhoto(null)}>
+              Foto entfernen
+            </button>
+          </div>
+        )}
+        <button className="primary wide" disabled={loading || speech.listening || (!text.trim() && !photo)}>
           {loading ? 'Schätze…' : '✨ Nährwerte schätzen'}
         </button>
       </form>

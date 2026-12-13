@@ -311,3 +311,15 @@ test('CSV-Export mit Semikolon, Dezimalkomma und ohne Formeln', async () => {
   assert.equal(lines[1], '2026-01-05;lunch;"Nudeln; mit ""Soße""";;;500;12,5;0;0;manual');
   assert.match(lines[2], /;"'=HYPERLINK\(1\)";/);
 });
+
+test('Foto-Schätzung prüft das Bild und reicht es an die KI weiter', async () => {
+  const { db } = base();
+  let seen = null;
+  const app = createApp({ db, env: {}, parseMeal: async (text, _env, image) => ((seen = image), { items: [], meal: null }) });
+  const req = client(app);
+  await req('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  assert.equal((await req('/api/ai/photo', { method: 'POST', body: { image: 'https://evil.example/x.jpg' } })).status, 400);
+  const img = 'data:image/jpeg;base64,/9j/4AAQ';
+  assert.equal((await req('/api/ai/photo', { method: 'POST', body: { image: img, text: 'Pizza' } })).status, 200);
+  assert.equal(seen, img);
+});
