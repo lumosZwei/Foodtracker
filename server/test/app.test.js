@@ -353,3 +353,11 @@ test('Freunde: Anfrage, Annahme, Rangliste ohne fremde Einträge', async () => {
   assert.equal((await req(`/api/friends/${a.id}`, { method: 'DELETE' })).status, 204);
   assert.equal((await (await anna('/api/friends')).json()).friends.length, 0);
 });
+
+test('Push-Abo nur für bekannte Dienste', async () => {
+  const { req, db } = setup();
+  assert.ok((await (await req('/api/push')).json()).publicKey);
+  assert.equal((await req('/api/push', { method: 'POST', body: { endpoint: 'https://evil.example/x' } })).status, 400);
+  assert.equal((await req('/api/push', { method: 'POST', body: { endpoint: 'https://fcm.googleapis.com/fcm/send/x', tz: 'Mars/Base' } })).status, 201);
+  assert.equal((await db.get('SELECT tz FROM push_subs')).tz, 'Europe/Berlin');
+});

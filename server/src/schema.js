@@ -71,6 +71,14 @@ export const TABLES = `
       PRIMARY KEY (user_id, friend_id)
     );
 
+    -- Push-Abos für Erinnerungen (eines je Gerät)
+    CREATE TABLE IF NOT EXISTS push_subs (
+      endpoint TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tz TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Cache für Open-Food-Facts-Produkte (für alle Nutzer gemeinsam)
     CREATE TABLE IF NOT EXISTS foods (
       barcode TEXT PRIMARY KEY,

@@ -4,6 +4,7 @@ import { getSetting, setSetting, adoptLegacyData } from './schema.js';
 import { DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
 import { searchProducts, getProduct } from './off.js';
 import { parseMealText, checkImage, AiError } from './ai.js';
+import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -438,6 +439,28 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       `-${days} days`
     );
     return c.json(rows);
+  });
+
+  // --- Erinnerungen (Web Push) ---
+  app.get('/api/push', async (c) => c.json({ publicKey: (await getVapid(db)).publicKey, hour: REMINDER_HOUR }));
+
+  app.post('/api/push', async (c) => {
+    const { endpoint, tz } = await c.req.json().catch(() => ({}));
+    if (!validEndpoint(endpoint)) return c.json({ error: 'Unbekannter Push-Dienst' }, 400);
+    await db.run(
+      'INSERT INTO push_subs (endpoint, user_id, tz) VALUES (?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, tz = excluded.tz',
+      endpoint,
+      uid(c),
+      validTimeZone(tz) ? tz : 'Europe/Berlin'
+    );
+    await setSetting(db, 'app_origin', new URL(c.req.url).origin); // VAPID "sub" für den Cron, der keine Anfrage hat
+    return c.json({ ok: true }, 201);
+  });
+
+  app.delete('/api/push', async (c) => {
+    const { endpoint } = await c.req.json().catch(() => ({}));
+    await db.run('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?', String(endpoint || ''), uid(c));
+    return c.body(null, 204);
   });
 
   // --- Freunde & Wochen-Challenge ---
