@@ -444,7 +444,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.get('/api/history', async (c) => {
     const days = Math.min(Number(c.req.query('days')) || 30, 365);
     const rows = await db.all(
-      `SELECT date, ROUND(SUM(kcal)) AS kcal, ROUND(SUM(protein),1) AS protein, ROUND(SUM(carbs),1) AS carbs, ROUND(SUM(fat),1) AS fat
+      `SELECT date, ROUND(SUM(kcal)) AS kcal, ROUND(SUM(protein),1) AS protein, ROUND(SUM(carbs),1) AS carbs, ROUND(SUM(fat),1) AS fat,
+         (SELECT COALESCE(SUM(kcal), 0) FROM activities a WHERE a.user_id = entries.user_id AND a.date = entries.date) AS burned
        FROM entries WHERE user_id = ? AND date >= date('now', ?) GROUP BY date ORDER BY date`,
       uid(c),
       `-${days} days`
@@ -540,7 +541,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     );
     const ids = users.map((u) => u.id);
     const days = await db.all(
-      `SELECT user_id, date, SUM(kcal) AS kcal, SUM(protein) AS protein FROM entries
+      `SELECT user_id, date, SUM(kcal) AS kcal, SUM(protein) AS protein,
+         (SELECT COALESCE(SUM(kcal), 0) FROM activities a WHERE a.user_id = entries.user_id AND a.date = entries.date) AS burned FROM entries
        WHERE user_id IN (${ids.map(() => '?').join(',')}) AND date BETWEEN ? AND ? GROUP BY user_id, date`,
       ...ids,
       from,
@@ -551,7 +553,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       const mine = days.filter((d) => d.user_id === u.id);
       const logged = mine.length;
       const protein = mine.filter((d) => d.protein >= t.protein * 0.9).length;
-      const onTarget = mine.filter((d) => Math.abs(d.kcal - t.kcal) <= t.kcal * 0.1).length;
+      const onTarget = mine.filter((d) => Math.abs(d.kcal - (t.kcal + d.burned)) <= t.kcal * 0.1).length;
       return { ...friendView(u), me: u.id === me, logged, protein, onTarget, points: logged + protein + onTarget };
     });
     board.sort((a, b) => b.points - a.points || b.protein - a.protein);

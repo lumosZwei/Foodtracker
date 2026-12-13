@@ -1,6 +1,6 @@
 // Erinnerungen per Web Push. Bewusst ohne Nutzdaten: dann braucht es keine Verschlüsselung (RFC 8291),
 // nur die VAPID-Signatur. Den Text der Benachrichtigung legt der Service Worker fest (web/public/push-sw.js).
-import { getSetting, setSetting } from './schema.js';
+import { getSetting } from './schema.js';
 
 export const REMINDER_HOUR = 13; // Ortszeit: "Mittags noch nichts eingetragen?"
 
@@ -20,7 +20,9 @@ export async function getVapid(db) {
       publicKey: b64url(await crypto.subtle.exportKey('raw', pair.publicKey)),
       privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
     };
-    await setSetting(db, 'vapid', v);
+    // Zwei gleichzeitige erste Aufrufe: der erste Schlüssel gewinnt, sonst wären schon angelegte Abos ungültig
+    await db.run("INSERT INTO settings (key, value) VALUES ('vapid', ?) ON CONFLICT(key) DO NOTHING", JSON.stringify(v));
+    v = await getSetting(db, 'vapid');
   }
   return v;
 }

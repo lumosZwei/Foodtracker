@@ -1,4 +1,4 @@
-// Vorschläge für den Gym-Tracker. Aktivitäten spiegeln ACTIVITY_TYPES im Server.
+// Vorschläge für den Gym-Tracker. Aktivitäten spiegeln ACTIVITY_MET im Server.
 export const EXERCISES = [
   'Bankdrücken', 'Kniebeuge', 'Kreuzheben', 'Schulterdrücken', 'Rudern', 'Klimmzüge', 'Latziehen', 'Dips',
   'Beinpresse', 'Ausfallschritte', 'Bizepscurls', 'Trizepsdrücken', 'Seitheben', 'Hip Thrust', 'Wadenheben', 'Liegestütze',

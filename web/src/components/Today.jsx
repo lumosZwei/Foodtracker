@@ -32,7 +32,7 @@ function WaterCard({ date, ml, target, onChange }) {
   const set = async (v) => {
     const next = Math.max(0, v);
     onChange(next); // sofort anzeigen, Server folgt
-    await api.put(`/water/${date}`, { ml: next });
+    await api.put(`/water/${date}`, { ml: next }).catch(() => onChange(ml)); // fehlgeschlagen: alten Stand zeigen
   };
   return (
     <section className="card water">
