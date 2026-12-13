@@ -1,5 +1,7 @@
 # Prüft stündlich, ob Bissen erreichbar ist. Fällt die Seite aus, öffnet sich ein Issue
 # (GitHub schickt dir dazu eine Benachrichtigung). Läuft sie wieder, wird das Issue geschlossen.
+# Die Adresse steht als Repository-Variable UPTIME_URL (Settings → Secrets and variables → Actions → Variables),
+# damit sie nicht im Code steht. Ohne die Variable läuft der Check nicht.
 name: Erreichbarkeit
 
 on:
@@ -11,12 +13,13 @@ permissions:
   issues: write
 
 env:
-  URL: https://foodtracker.lumos2.workers.dev/api/session
+  URL: ${{ vars.UPTIME_URL }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 
 jobs:
   check:
+    if: ${{ vars.UPTIME_URL != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -42,5 +45,5 @@ jobs:
             gh label create ausfall --color d73a4a --force
             gh issue create --label ausfall --assignee "${{ github.repository_owner }}" \
               --title "Bissen ist nicht erreichbar" \
-              --body "$URL antwortet mit HTTP ${{ steps.ping.outputs.code }} (Stand $(date -u '+%Y-%m-%d %H:%M') UTC)."
+              --body "Die Seite antwortet mit HTTP ${{ steps.ping.outputs.code }} (Stand $(date -u '+%Y-%m-%d %H:%M') UTC)."
           fi
