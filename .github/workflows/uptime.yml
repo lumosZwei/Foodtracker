@@ -1,0 +1,46 @@
+# Prüft stündlich, ob Bissen erreichbar ist. Fällt die Seite aus, öffnet sich ein Issue
+# (GitHub schickt dir dazu eine Benachrichtigung). Läuft sie wieder, wird das Issue geschlossen.
+name: Erreichbarkeit
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+env:
+  URL: https://foodtracker.lumos2.workers.dev/api/session
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Seite abfragen
+        id: ping
+        run: |
+          # drei Versuche, damit ein kurzer Wackler keinen Alarm auslöst
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL" || true)
+            [ "$code" = 200 ] && { echo "up=true" >> "$GITHUB_OUTPUT"; exit 0; }
+            sleep 20
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Issue öffnen oder schließen
+        run: |
+          open=$(gh issue list --label ausfall --state open --json number --jq '.[0].number')
+          if [ "${{ steps.ping.outputs.up }}" = true ]; then
+            [ -n "$open" ] && gh issue close "$open" --comment "Seite ist wieder erreichbar ($(date -u '+%Y-%m-%d %H:%M') UTC)."
+            exit 0
+          fi
+          if [ -z "$open" ]; then
+            gh label create ausfall --color d73a4a --force
+            gh issue create --label ausfall --assignee "${{ github.repository_owner }}" \
+              --title "Bissen ist nicht erreichbar" \
+              --body "$URL antwortet mit HTTP ${{ steps.ping.outputs.code }} (Stand $(date -u '+%Y-%m-%d %H:%M') UTC)."
+          fi

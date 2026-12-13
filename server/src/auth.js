@@ -84,30 +84,23 @@ export async function deleteOtherSessions(db, userId, keepToken) {
   await db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', userId, await sha256(keepToken || ''));
 }
 
-/** Einfacher Schutz gegen Passwort-Raten: max. 10 Fehlversuche pro 15 Minuten und Schlüssel. */
-export class RateLimiter {
-  constructor({ max = 10, windowMs = 15 * 60 * 1000 } = {}) {
-    this.max = max;
-    this.windowMs = windowMs;
-    this.hits = new Map();
-  }
-  blocked(key) {
-    const h = this.hits.get(key);
-    if (!h) return false;
-    if (Date.now() - h.first > this.windowMs) {
-      this.hits.delete(key);
-      return false;
-    }
-    return h.count >= this.max;
-  }
-  fail(key) {
-    const h = this.hits.get(key);
-    if (!h || Date.now() - h.first > this.windowMs) this.hits.set(key, { first: Date.now(), count: 1 });
-    else h.count++;
-  }
-  reset(key) {
-    this.hits.delete(key);
-  }
+/** Zähler pro Schlüssel in einem Zeitfenster, in der Datenbank. Gibt den neuen Stand zurück. */
+export async function bump(db, key, windowSec) {
+  const row = await db.get(
+    `INSERT INTO rate_limits (key, first, count) VALUES (?, unixepoch(), 1)
+     ON CONFLICT(key) DO UPDATE SET
+       count = CASE WHEN first < unixepoch() - ?2 THEN 1 ELSE count + 1 END,
+       first = CASE WHEN first < unixepoch() - ?2 THEN unixepoch() ELSE first END
+     RETURNING count`,
+    key,
+    windowSec
+  );
+  return row.count;
+}
+
+export async function hits(db, key, windowSec) {
+  const row = await db.get('SELECT count FROM rate_limits WHERE key = ? AND first >= unixepoch() - ?', key, windowSec);
+  return row?.count ?? 0;
 }
 
 export const USERNAME_RE = /^[a-z0-9._-]{3,32}$/i;

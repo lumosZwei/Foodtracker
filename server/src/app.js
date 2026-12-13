@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { secureHeaders } from 'hono/secure-headers';
 import { getSetting, setSetting, adoptLegacyData } from './schema.js';
-import { DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
+import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
 import { searchProducts, getProduct } from './off.js';
 import { parseMealText, AiError } from './ai.js';
 import { gymDay, gymRoutes } from './gym.js';
@@ -9,7 +10,8 @@ import {
   COOKIE,
   SESSION_DAYS,
   USERNAME_RE,
-  RateLimiter,
+  bump,
+  hits,
   createSession,
   deleteOtherSessions,
   deleteSession,
@@ -21,6 +23,9 @@ import {
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const LOGIN_MAX = 10; // Fehlversuche pro 15 Minuten
+const AI_PER_DAY = 200; // KI-Anfragen pro Nutzer und Tag, schützt das DeepSeek-Guthaben
+const MAX_BATCH = 100;
 
 function shiftDate(iso, days) {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -94,7 +99,6 @@ const userProfile = (u) => {
 
 export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProducts = searchProducts, fetchProduct = getProduct, parseMeal = parseMealText }) {
   const app = new Hono();
-  const limiter = new RateLimiter();
 
   const userCount = async () => (await db.get('SELECT COUNT(*) AS n FROM users')).n;
   const adminCount = async () => (await db.get('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1')).n;
@@ -141,8 +145,10 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     if (err instanceof AiError) return c.json({ error: err.message }, err.status);
     if (err.status && err.status < 500) return c.json({ error: err.message }, err.status);
     console.error(err);
-    return c.json({ error: err.message || 'Serverfehler' }, 500);
+    return c.json({ error: 'Serverfehler. Bitte versuch es gleich noch mal.' }, 500); // keine internen Details nach außen
   });
+
+  app.use('/api/*', secureHeaders());
 
   // Nutzer aus dem Sitzungs-Cookie lesen
   app.use('/api/*', async (c, next) => {
@@ -166,6 +172,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     if ((await userCount()) > 0 && !(await signupOpen())) {
       return c.json({ error: 'Die Registrierung ist geschlossen. Frag den Admin nach einem Konto.' }, 403);
     }
+    const ip = c.req.header('cf-connecting-ip') || 'local';
+    if ((await bump(db, `register:${ip}`, 3600)) > 5) return c.json({ error: 'Zu viele Registrierungen. Versuch es später noch mal.' }, 429);
     const body = await c.req.json().catch(() => ({}));
     const user = await createUser(body);
     await startSession(c, user.id);
@@ -175,14 +183,14 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.post('/api/auth/login', async (c) => {
     const { username, password } = await c.req.json().catch(() => ({}));
     const ip = c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0].trim() || 'local';
-    const key = `${ip}|${String(username || '').toLowerCase()}`;
-    if (limiter.blocked(key)) return c.json({ error: 'Zu viele Fehlversuche. Warte 15 Minuten.' }, 429);
+    const key = `login:${ip}|${String(username || '').toLowerCase()}`;
+    if ((await hits(db, key, 900)) >= LOGIN_MAX) return c.json({ error: 'Zu viele Fehlversuche. Warte 15 Minuten.' }, 429);
     const user = await db.get('SELECT * FROM users WHERE username = ?', String(username || '').trim());
     if (!user || !(await verifyPassword(String(password || ''), user.password_hash))) {
-      limiter.fail(key);
+      await bump(db, key, 900);
       return c.json({ error: 'Benutzername oder Passwort falsch.' }, 401);
     }
-    limiter.reset(key);
+    await db.run('DELETE FROM rate_limits WHERE key = ?', key);
     await startSession(c, user.id);
     return c.json({ user: publicUser(user) });
   });
@@ -303,8 +311,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const p = { ...userProfile(await freshUser(uid(c))).profile };
     if (['male', 'female'].includes(body.sex)) p.sex = body.sex;
     for (const k of ['age', 'heightCm', 'weightKg']) if (Number(body[k]) > 0) p[k] = Number(body[k]);
-    if (body.activity) p.activity = body.activity;
-    if (body.goal) p.goal = body.goal;
+    if (body.activity in ACTIVITY) p.activity = body.activity;
+    if (body.goal in GOALS) p.goal = body.goal;
     if (body.kcalOverride !== undefined) p.kcalOverride = Number(body.kcalOverride) > 0 ? Number(body.kcalOverride) : null;
     if (body.macros) {
       const m = { protein: +body.macros.protein || 0, carbs: +body.macros.carbs || 0, fat: +body.macros.fat || 0 };
@@ -329,6 +337,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.post('/api/entries', async (c) => {
     const body = await c.req.json();
     const list = Array.isArray(body) ? body : [body];
+    if (!list.length || list.length > MAX_BATCH) return c.json({ error: `1 bis ${MAX_BATCH} Einträge auf einmal` }, 400);
     let rows;
     try {
       rows = list.map((b) => ({ ...cleanEntry(b), user_id: uid(c) }));
@@ -421,6 +430,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.post('/api/ai/parse', async (c) => {
     const { text } = await c.req.json().catch(() => ({}));
     if (!text || !String(text).trim()) return c.json({ error: 'Text fehlt' }, 400);
+    if ((await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY) return c.json({ error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' }, 429);
     return c.json(await parseMeal(String(text), env));
   });
 
