@@ -3,6 +3,7 @@
 import { createApp } from './app.js';
 import { d1Store } from './store.js';
 import { ensureSchema } from './schema.js';
+import { reminderJob } from './push.js';
 import { weeklyJob } from './backup.js';
 
 let app = null;
@@ -22,8 +23,10 @@ export default {
     return app.fetch(request, env, ctx);
   },
 
+  // Cron (wrangler.jsonc): stündlich Erinnerungen, montags 3:17 UTC das Backup
   async scheduled(controller, env, ctx) {
     const db = d1Store(env.DB);
-    ctx.waitUntil(ensureSchema(db).then(() => weeklyJob(db, env.BACKUPS)));
+    const job = controller.cron === '17 3 * * 1' ? () => weeklyJob(db, env.BACKUPS) : () => reminderJob(db);
+    ctx.waitUntil(ensureSchema(db).then(job));
   },
 };

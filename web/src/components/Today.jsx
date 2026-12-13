@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow } from '../util.js';
+import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow, mealLabel } from '../util.js';
 import AddFood from './AddFood.jsx';
 import EditEntry from './EditEntry.jsx';
 import ProteinSnacks from './ProteinSnacks.jsx';
@@ -26,6 +26,41 @@ function MacroBar({ label, value, target, className }) {
   );
 }
 
+function WaterCard({ date, ml, target, onChange }) {
+  const glasses = Math.max(1, Math.round(target / 250));
+  const full = Math.floor(ml / 250);
+  const set = async (v) => {
+    const next = Math.max(0, v);
+    onChange(next); // sofort anzeigen, Server folgt
+    await api.put(`/water/${date}`, { ml: next });
+  };
+  return (
+    <section className="card water">
+      <div className="card-head">
+        <h2>💧 Wasser</h2>
+        <span className="muted">
+          {fmt(ml / 1000, 2)} / {fmt(target / 1000, 1)} l
+        </span>
+      </div>
+      <div className="water-row">
+        <button className="icon" onClick={() => set(ml - 250)} disabled={!ml} aria-label="Ein Glas weniger">
+          −
+        </button>
+        <div className="glasses" aria-hidden>
+          {Array.from({ length: Math.max(glasses, full) }, (_, i) => (
+            <span key={i} className={i < full ? 'glass on' : 'glass'} onClick={() => set((i + 1) * 250)}>
+              🥛
+            </span>
+          ))}
+        </div>
+        <button className="icon" onClick={() => set(ml + 250)} aria-label="Ein Glas (250 ml) mehr">
+          +
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export default function Today({ aiEnabled }) {
   const [date, setDate] = useState(isoDate());
   const [day, setDay] = useState(null);
@@ -46,6 +81,30 @@ export default function Today({ aiEnabled }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function copyYesterday(meal) {
+    try {
+      const prev = await api.get(`/day/${addDays(date, -1)}`);
+      const items = prev.entries.filter((e) => e.meal === meal);
+      if (!items.length) return setError('Gestern gab es dazu keine Einträge.');
+      await api.post('/entries', items.map(({ id, user_id, created_at, ...e }) => ({ ...e, date })));
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveFavorite(meal, entries) {
+    const name = window.prompt('Name für diese Lieblingsmahlzeit:', mealLabel(meal));
+    if (!name?.trim()) return;
+    try {
+      await api.post('/favorites', { name, items: entries.map(({ id, user_id, created_at, date, meal, ...e }) => e) });
+      setError(null);
+      window.alert(`⭐ „${name.trim()}" gespeichert. Du findest sie unter + → Favoriten.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   // verbrannte Trainingskalorien kommen auf das Tagesziel drauf
   const t = day?.targets && { ...day.targets, kcal: day.targets.kcal + (day.burned || 0) };
@@ -119,6 +178,8 @@ export default function Today({ aiEnabled }) {
         );
       })()}
 
+      {t && <WaterCard date={date} ml={day.water} target={t.water} onChange={(ml) => setDay({ ...day, water: ml })} />}
+
       <div className="ai-quick-row">
         <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
           ✨ Was hast du gegessen? Einfach beschreiben…
@@ -140,11 +201,23 @@ export default function Today({ aiEnabled }) {
                 <span aria-hidden>{m.icon}</span> {m.label}
               </h2>
               <span className="muted">{fmt(kcal)} kcal</span>
+              {entries.length > 0 && (
+                <button className="icon" onClick={() => saveFavorite(m.id, entries)} aria-label={`${m.label} als Favorit speichern`} title="Als Favorit speichern">
+                  ⭐
+                </button>
+              )}
               <button className="add" onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
                 +
               </button>
             </div>
-            {entries.length === 0 && <p className="meal-empty">Noch nichts hier. Tipp auf + zum Hinzufügen.</p>}
+            {entries.length === 0 && (
+              <p className="meal-empty">
+                Noch nichts hier. Tipp auf + zum Hinzufügen{' '}
+                <button className="link small" onClick={() => copyYesterday(m.id)}>
+                  oder wie gestern ↺
+                </button>
+              </p>
+            )}
             {entries.map((e) => (
               <button key={e.id} className="entry" onClick={() => setEditing(e)}>
                 <div className="entry-main">

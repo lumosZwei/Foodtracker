@@ -48,6 +48,39 @@ export const TABLES = `
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS water (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      ml INTEGER NOT NULL,
+      PRIMARY KEY (user_id, date)
+    );
+
+    -- Lieblingsmahlzeiten: mehrere Einträge auf einen Tipp
+    CREATE TABLE IF NOT EXISTS favorites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      items TEXT NOT NULL,               -- JSON-Liste von Einträgen ohne date/meal
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Freundschaften: eine Zeile je Paar, user_id hat angefragt
+    CREATE TABLE IF NOT EXISTS friends (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      friend_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      accepted INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, friend_id)
+    );
+
+    -- Push-Abos für Erinnerungen (eines je Gerät)
+    CREATE TABLE IF NOT EXISTS push_subs (
+      endpoint TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tz TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     -- Zähler für Login-Sperre und KI-Tageslimit (überlebt Neustarts und gilt für alle Worker-Instanzen)
     CREATE TABLE IF NOT EXISTS rate_limits (
       key TEXT PRIMARY KEY,

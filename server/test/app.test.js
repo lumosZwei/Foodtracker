@@ -270,6 +270,98 @@ test('Serie (Tage in Folge)', async () => {
   assert.equal((await (await req('/api/day/2026-12-12')).json()).streak, 0);
 });
 
+test('Wasser speichern und im Tag sehen', async () => {
+  const { req } = setup();
+  assert.equal((await req('/api/water/2026-01-05', { method: 'PUT', body: { ml: 750 } })).status, 200);
+  assert.equal((await req('/api/water/2026-01-05', { method: 'PUT', body: { ml: -1 } })).status, 400);
+  const day = await (await req('/api/day/2026-01-05')).json();
+  assert.equal(day.water, 750);
+  assert.ok(day.targets.water > 0);
+});
+
+test('Lieblingsmahlzeit anlegen, listen, löschen', async () => {
+  const { req } = setup();
+  const res = await req('/api/favorites', {
+    method: 'POST',
+    body: { name: 'Mein Frühstück', items: [{ name: 'Haferflocken', amount_g: 60, kcal: 220, protein: 8, carbs: 35, fat: 4, date: 'x' }] },
+  });
+  assert.equal(res.status, 201);
+  const fav = await res.json();
+  assert.equal(fav.items[0].date, undefined);
+  const list = await (await req('/api/favorites')).json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].items[0].kcal, 220);
+  assert.equal((await req('/api/favorites', { method: 'POST', body: { name: 'leer', items: [] } })).status, 400);
+  assert.equal((await req(`/api/favorites/${fav.id}`, { method: 'DELETE' })).status, 204);
+});
+
+test('CSV-Export mit Semikolon, Dezimalkomma und ohne Formeln', async () => {
+  const { req } = setup();
+  await req('/api/entries', {
+    method: 'POST',
+    body: [
+      { date: '2026-01-05', meal: 'lunch', name: 'Nudeln; mit "Soße"', kcal: 500, protein: 12.5 },
+      { date: '2026-01-05', meal: 'snack', name: '=HYPERLINK(1)', kcal: 1 },
+    ],
+  });
+  const res = await req('/api/export.csv');
+  assert.match(res.headers.get('content-type'), /text\/csv/);
+  const lines = (await res.text()).replace(/^﻿/, '').trim().split('\r\n');
+  assert.equal(lines.length, 3);
+  assert.equal(lines[1], '2026-01-05;lunch;"Nudeln; mit ""Soße""";;;500;12,5;0;0;manual');
+  assert.match(lines[2], /;"'=HYPERLINK\(1\)";/);
+});
+
+test('Foto-Schätzung prüft das Bild und reicht es an die KI weiter', async () => {
+  const { db } = base();
+  let seen = null;
+  const app = createApp({ db, env: {}, parseMeal: async (text, _env, image) => ((seen = image), { items: [], meal: null }) });
+  const req = client(app);
+  await req('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  assert.equal((await req('/api/ai/photo', { method: 'POST', body: { image: 'https://evil.example/x.jpg' } })).status, 400);
+  const img = 'data:image/jpeg;base64,/9j/4AAQ';
+  assert.equal((await req('/api/ai/photo', { method: 'POST', body: { image: img, text: 'Pizza' } })).status, 200);
+  assert.equal(seen, img);
+});
+
+test('Freunde: Anfrage, Annahme, Rangliste ohne fremde Einträge', async () => {
+  const { app, req } = setup();
+  await req('/api/admin/settings', { method: 'PUT', body: { signupOpen: true } });
+  const anna = client(app);
+  await anna('/api/auth/register', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  await anna('/api/entries', { method: 'POST', body: { date: '2026-12-12', meal: 'lunch', name: 'Geheimes Essen', kcal: 500, protein: 200 } });
+
+  assert.equal((await req('/api/friends', { method: 'POST', body: { username: 'gibtsnicht' } })).status, 404);
+  assert.equal((await req('/api/friends', { method: 'POST', body: { username: 'lukas' } })).status, 400);
+  assert.equal((await req('/api/friends', { method: 'POST', body: { username: '@anna' } })).status, 201);
+
+  // Vor der Annahme taucht Anna nicht in der Rangliste auf
+  let lb = await (await req('/api/friends/leaderboard?today=2026-12-13')).json();
+  assert.equal(lb.board.length, 1);
+
+  const incoming = (await (await anna('/api/friends')).json()).incoming;
+  assert.equal(incoming[0].username, 'lukas');
+  assert.equal((await anna(`/api/friends/${incoming[0].id}/accept`, { method: 'POST' })).status, 200);
+
+  lb = await (await req('/api/friends/leaderboard?today=2026-12-13')).json();
+  assert.equal(lb.board.length, 2);
+  const a = lb.board.find((b) => b.username === 'anna');
+  assert.equal(a.logged, 1);
+  assert.equal(a.protein, 1);
+  assert.ok(!JSON.stringify(lb).includes('Geheimes'));
+
+  assert.equal((await req(`/api/friends/${a.id}`, { method: 'DELETE' })).status, 204);
+  assert.equal((await (await anna('/api/friends')).json()).friends.length, 0);
+});
+
+test('Push-Abo nur für bekannte Dienste', async () => {
+  const { req, db } = setup();
+  assert.ok((await (await req('/api/push')).json()).publicKey);
+  assert.equal((await req('/api/push', { method: 'POST', body: { endpoint: 'https://evil.example/x' } })).status, 400);
+  assert.equal((await req('/api/push', { method: 'POST', body: { endpoint: 'https://fcm.googleapis.com/fcm/send/x', tz: 'Mars/Base' } })).status, 201);
+  assert.equal((await db.get('SELECT tz FROM push_subs')).tz, 'Europe/Berlin');
+});
+
 test('Gym: Sätze, Rekord, Verlauf und Trainingskalorien im Tagebuch', async () => {
   const { req } = setup();
   const date = '2026-12-01';
@@ -320,7 +412,8 @@ test('Backup lässt sich in eine leere Datenbank einspielen', async () => {
   const stored = {};
   await weeklyJob(db, { put: async (k, v) => (stored[k] = v) });
   const sql = Object.values(stored)[0];
-  assert.equal(sql, await dumpSql(db));
+  const body = (s) => s.slice(s.indexOf('\n')); // Kopfzeile trägt einen Zeitstempel
+  assert.equal(body(sql), body(await dumpSql(db)));
 
   const fresh = openDb(':memory:');
   fresh.raw.exec(sql);

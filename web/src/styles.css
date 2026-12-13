@@ -285,6 +285,31 @@ summary { cursor: pointer; color: var(--accent); }
 }
 .user-actions[open] > div .link { padding: 8px 10px; width: 100%; text-align: left; }
 
+/* Wasser */
+.water-row { display: flex; align-items: center; gap: 8px; }
+.water-row .icon { font-weight: 900; color: var(--accent); flex: none; }
+.glasses { flex: 1; display: flex; flex-wrap: wrap; justify-content: center; }
+.glass { font-size: 1rem; cursor: pointer; opacity: 0.25; filter: grayscale(1); transition: opacity 0.15s; }
+.glass.on { opacity: 1; filter: none; }
+
+/* Favoriten */
+.list li.fav { display: flex; align-items: center; }
+.list li.fav > button:first-child { flex: 1; min-width: 0; }
+.list li.fav > button.link { width: auto; padding: 0 6px; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs button { white-space: nowrap; }
+
+/* Foto-Schätzung */
+.mic.photo { display: grid; place-items: center; cursor: pointer; }
+.ai-input .mic.photo { bottom: auto; top: 8px; }
+.ai-input:has(.photo) textarea { min-height: 112px; }
+.photo-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.photo-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 2px solid var(--edge); }
+.review-line { display: block; }
+.review-line + .review-line { margin-top: 4px; }
+.leaderboard { padding: 0; }
+.leaderboard li.me { font-weight: 900; }
+.list.compact li > button.link { width: auto; padding: 0 4px; }
 /* Gym-Tracker */
 .gym-group { margin-bottom: 10px; }
 .gym-exercise { font-weight: 900; color: var(--accent); padding: 4px 0; }

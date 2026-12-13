@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { addDays, fmt, isoDate } from '../util.js';
 import { MascotSays } from './Mascot.jsx';
+import { weeklyReview } from '../review.js';
+import Friends from './Friends.jsx';
 
 export function LineChart({ points, height = 160, label = 'Gewichtsverlauf', emptyText = 'Trag mindestens zwei Gewichte ein, dann male ich dir hier eine Kurve.' }) {
   if (points.length < 2)
@@ -100,6 +102,22 @@ export default function Progress({ targets }) {
       </header>
       {error && <p className="error">{error}</p>}
 
+      {(() => {
+        const r = weeklyReview(history, targets, isoDate());
+        return (
+          <section className="card">
+            <h2>Krümels Wochenrückblick</h2>
+            <MascotSays mood={r.mood} size={72}>
+              {r.lines.map((l) => (
+                <span key={l} className="review-line">
+                  {l}
+                </span>
+              ))}
+            </MascotSays>
+          </section>
+        );
+      })()}
+
       <section className="card">
         <div className="card-head">
           <h2>Kalorien (7 Tage)</h2>
@@ -145,6 +163,8 @@ export default function Progress({ targets }) {
           ))}
         </ul>
       </section>
+
+      <Friends />
     </>
   );
 }

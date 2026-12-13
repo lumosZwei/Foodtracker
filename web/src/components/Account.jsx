@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Reminder from './Reminder.jsx';
 
 function NameForm({ user, onUser }) {
   const [name, setName] = useState(user.displayName);
@@ -225,8 +226,12 @@ export default function Account({ user, onUser, onLogout }) {
           <summary>Passwort ändern</summary>
           <PasswordForm />
         </details>
+        <Reminder />
         <a className="secondary wide button" href="/api/export">
           Meine Daten exportieren (JSON)
+        </a>
+        <a className="secondary wide button" href="/api/export.csv">
+          Einträge als Tabelle (CSV)
         </a>
         <button className="primary wide" onClick={logout}>
           Abmelden
