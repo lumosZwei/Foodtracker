@@ -3,6 +3,7 @@
 import { createApp } from './app.js';
 import { d1Store } from './store.js';
 import { ensureSchema } from './schema.js';
+import { weeklyJob } from './backup.js';
 
 let app = null;
 let ready = null;
@@ -19,5 +20,10 @@ export default {
     }
     await ready;
     return app.fetch(request, env, ctx);
+  },
+
+  async scheduled(controller, env, ctx) {
+    const db = d1Store(env.DB);
+    ctx.waitUntil(ensureSchema(db).then(() => weeklyJob(db, env.BACKUPS)));
   },
 };

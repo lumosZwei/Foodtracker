@@ -46,6 +46,13 @@ export const TABLES = `
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Zähler für Login-Sperre und KI-Tageslimit (überlebt Neustarts und gilt für alle Worker-Instanzen)
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      first INTEGER NOT NULL,
+      count INTEGER NOT NULL
+    );
+
     -- Cache für Open-Food-Facts-Produkte (für alle Nutzer gemeinsam)
     CREATE TABLE IF NOT EXISTS foods (
       barcode TEXT PRIMARY KEY,
