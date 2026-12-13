@@ -323,3 +323,33 @@ test('Foto-Schätzung prüft das Bild und reicht es an die KI weiter', async () 
   assert.equal((await req('/api/ai/photo', { method: 'POST', body: { image: img, text: 'Pizza' } })).status, 200);
   assert.equal(seen, img);
 });
+
+test('Freunde: Anfrage, Annahme, Rangliste ohne fremde Einträge', async () => {
+  const { app, req } = setup();
+  await req('/api/admin/settings', { method: 'PUT', body: { signupOpen: true } });
+  const anna = client(app);
+  await anna('/api/auth/register', { method: 'POST', body: { username: 'anna', password: 'geheim123' } });
+  await anna('/api/entries', { method: 'POST', body: { date: '2026-12-12', meal: 'lunch', name: 'Geheimes Essen', kcal: 500, protein: 200 } });
+
+  assert.equal((await req('/api/friends', { method: 'POST', body: { username: 'gibtsnicht' } })).status, 404);
+  assert.equal((await req('/api/friends', { method: 'POST', body: { username: 'lukas' } })).status, 400);
+  assert.equal((await req('/api/friends', { method: 'POST', body: { username: '@anna' } })).status, 201);
+
+  // Vor der Annahme taucht Anna nicht in der Rangliste auf
+  let lb = await (await req('/api/friends/leaderboard?today=2026-12-13')).json();
+  assert.equal(lb.board.length, 1);
+
+  const incoming = (await (await anna('/api/friends')).json()).incoming;
+  assert.equal(incoming[0].username, 'lukas');
+  assert.equal((await anna(`/api/friends/${incoming[0].id}/accept`, { method: 'POST' })).status, 200);
+
+  lb = await (await req('/api/friends/leaderboard?today=2026-12-13')).json();
+  assert.equal(lb.board.length, 2);
+  const a = lb.board.find((b) => b.username === 'anna');
+  assert.equal(a.logged, 1);
+  assert.equal(a.protein, 1);
+  assert.ok(!JSON.stringify(lb).includes('Geheimes'));
+
+  assert.equal((await req(`/api/friends/${a.id}`, { method: 'DELETE' })).status, 204);
+  assert.equal((await (await anna('/api/friends')).json()).friends.length, 0);
+});

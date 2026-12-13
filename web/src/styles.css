@@ -305,7 +305,7 @@ summary { cursor: pointer; color: var(--accent); }
 .ai-input:has(.photo) textarea { min-height: 112px; }
 .photo-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
 .photo-preview img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; border: 2px solid var(--edge); }
-.nowrap { white-space: nowrap; }
-.bubble-extra .link { padding: 0; }
 .review-line { display: block; }
 .review-line + .review-line { margin-top: 4px; }
+.leaderboard { padding: 0; }
+.leaderboard li.me { font-weight: 900; }

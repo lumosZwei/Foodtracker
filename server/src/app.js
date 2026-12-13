@@ -440,6 +440,90 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     return c.json(rows);
   });
 
+  // --- Freunde & Wochen-Challenge ---
+  // Freunde sehen nur Namen und Zählwerte der Challenge, nie einzelne Einträge.
+  const friendView = (u) => ({ id: u.id, username: u.username, displayName: u.display_name || u.username });
+
+  app.get('/api/friends', async (c) => {
+    const me = uid(c);
+    const rows = await db.all(
+      `SELECT f.user_id, f.friend_id, f.accepted, u.id, u.username, u.display_name
+       FROM friends f JOIN users u ON u.id = CASE WHEN f.user_id = ? THEN f.friend_id ELSE f.user_id END
+       WHERE f.user_id = ? OR f.friend_id = ? ORDER BY u.username COLLATE NOCASE`,
+      me,
+      me,
+      me
+    );
+    return c.json({
+      friends: rows.filter((r) => r.accepted).map(friendView),
+      incoming: rows.filter((r) => !r.accepted && r.friend_id === me).map(friendView),
+      outgoing: rows.filter((r) => !r.accepted && r.user_id === me).map(friendView),
+    });
+  });
+
+  app.post('/api/friends', async (c) => {
+    const { username } = await c.req.json().catch(() => ({}));
+    const other = await db.get('SELECT * FROM users WHERE username = ?', String(username || '').trim().replace(/^@/, ''));
+    if (!other) return c.json({ error: 'Diesen Benutzernamen gibt es nicht.' }, 404);
+    if (other.id === uid(c)) return c.json({ error: 'Mit dir selbst bist du schon befreundet. 🙂' }, 400);
+    // Hat der andere schon angefragt, gilt das als Annahme
+    const reverse = await db.run('UPDATE friends SET accepted = 1 WHERE user_id = ? AND friend_id = ?', other.id, uid(c));
+    if (!reverse.changes) {
+      await db.run('INSERT INTO friends (user_id, friend_id) VALUES (?, ?) ON CONFLICT DO NOTHING', uid(c), other.id);
+    }
+    return c.json({ friend: friendView(other), accepted: !!reverse.changes }, 201);
+  });
+
+  app.post('/api/friends/:id/accept', async (c) => {
+    const r = await db.run('UPDATE friends SET accepted = 1 WHERE user_id = ? AND friend_id = ?', Number(c.req.param('id')), uid(c));
+    return r.changes ? c.json({ ok: true }) : c.json({ error: 'Keine offene Anfrage' }, 404);
+  });
+
+  app.delete('/api/friends/:id', async (c) => {
+    const other = Number(c.req.param('id'));
+    await db.run(
+      'DELETE FROM friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)',
+      uid(c),
+      other,
+      other,
+      uid(c)
+    );
+    return c.body(null, 204);
+  });
+
+  // Rangliste der letzten 7 Tage für dich und deine Freunde
+  app.get('/api/friends/leaderboard', async (c) => {
+    const me = uid(c);
+    const today = DATE_RE.test(c.req.query('today') || '') ? c.req.query('today') : new Date().toISOString().slice(0, 10);
+    const from = shiftDate(today, -6);
+    const users = await db.all(
+      `SELECT * FROM users WHERE id = ? OR id IN (
+         SELECT friend_id FROM friends WHERE user_id = ? AND accepted = 1
+         UNION SELECT user_id FROM friends WHERE friend_id = ? AND accepted = 1)`,
+      me,
+      me,
+      me
+    );
+    const ids = users.map((u) => u.id);
+    const days = await db.all(
+      `SELECT user_id, date, SUM(kcal) AS kcal, SUM(protein) AS protein FROM entries
+       WHERE user_id IN (${ids.map(() => '?').join(',')}) AND date BETWEEN ? AND ? GROUP BY user_id, date`,
+      ...ids,
+      from,
+      today
+    );
+    const board = users.map((u) => {
+      const t = computeTargets(userProfile(u).profile);
+      const mine = days.filter((d) => d.user_id === u.id);
+      const logged = mine.length;
+      const protein = mine.filter((d) => d.protein >= t.protein * 0.9).length;
+      const onTarget = mine.filter((d) => Math.abs(d.kcal - t.kcal) <= t.kcal * 0.1).length;
+      return { ...friendView(u), me: u.id === me, logged, protein, onTarget, points: logged + protein + onTarget };
+    });
+    board.sort((a, b) => b.points - a.points || b.protein - a.protein);
+    return c.json({ from, to: today, board });
+  });
+
   // --- Lebensmittel (Open Food Facts) ---
   app.get('/api/foods/search', async (c) => {
     const q = (c.req.query('q') || '').trim();

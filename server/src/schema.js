@@ -62,6 +62,15 @@ export const TABLES = `
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- Freundschaften: eine Zeile je Paar, user_id hat angefragt
+    CREATE TABLE IF NOT EXISTS friends (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      friend_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      accepted INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, friend_id)
+    );
+
     -- Cache für Open-Food-Facts-Produkte (für alle Nutzer gemeinsam)
     CREATE TABLE IF NOT EXISTS foods (
       barcode TEXT PRIMARY KEY,

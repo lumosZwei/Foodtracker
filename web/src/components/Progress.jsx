@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { addDays, fmt, isoDate } from '../util.js';
 import { MascotSays } from './Mascot.jsx';
 import { weeklyReview } from '../review.js';
+import Friends from './Friends.jsx';
 
 function LineChart({ points, height = 160 }) {
   if (points.length < 2)
@@ -162,6 +163,8 @@ export default function Progress({ targets }) {
           ))}
         </ul>
       </section>
+
+      <Friends />
     </>
   );
 }
