@@ -1,5 +1,7 @@
 # Prüft stündlich, ob Bissen erreichbar ist. Fällt die Seite aus, öffnet sich ein Issue
 # (GitHub schickt dir dazu eine Benachrichtigung). Läuft sie wieder, wird das Issue geschlossen.
+# Die Adresse steht als Repository-Secret UPTIME_URL (Settings → Secrets and variables → Actions),
+# damit sie weder im Code noch in den Logs auftaucht. Ohne das Secret wird der Check übersprungen.
 name: Erreichbarkeit
 
 on:
@@ -11,7 +13,7 @@ permissions:
   issues: write
 
 env:
-  URL: https://foodtracker.lumos2.workers.dev/api/session
+  URL: ${{ secrets.UPTIME_URL }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 
@@ -23,6 +25,7 @@ jobs:
       - name: Seite abfragen
         id: ping
         run: |
+          [ -z "$URL" ] && { echo "UPTIME_URL fehlt, Check übersprungen"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
           # drei Versuche, damit ein kurzer Wackler keinen Alarm auslöst
           for i in 1 2 3; do
             code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$URL" || true)
@@ -32,6 +35,7 @@ jobs:
           echo "up=false" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Issue öffnen oder schließen
+        if: steps.ping.outputs.skip != 'true'
         run: |
           open=$(gh issue list --label ausfall --state open --json number --jq '.[0].number')
           if [ "${{ steps.ping.outputs.up }}" = true ]; then
@@ -42,5 +46,5 @@ jobs:
             gh label create ausfall --color d73a4a --force
             gh issue create --label ausfall --assignee "${{ github.repository_owner }}" \
               --title "Bissen ist nicht erreichbar" \
-              --body "$URL antwortet mit HTTP ${{ steps.ping.outputs.code }} (Stand $(date -u '+%Y-%m-%d %H:%M') UTC)."
+              --body "Die Seite antwortet mit HTTP ${{ steps.ping.outputs.code }} (Stand $(date -u '+%Y-%m-%d %H:%M') UTC)."
           fi
