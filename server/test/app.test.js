@@ -412,7 +412,8 @@ test('Backup lässt sich in eine leere Datenbank einspielen', async () => {
   const stored = {};
   await weeklyJob(db, { put: async (k, v) => (stored[k] = v) });
   const sql = Object.values(stored)[0];
-  assert.equal(sql, await dumpSql(db));
+  const body = (s) => s.slice(s.indexOf('\n')); // Kopfzeile trägt einen Zeitstempel
+  assert.equal(body(sql), body(await dumpSql(db)));
 
   const fresh = openDb(':memory:');
   fresh.raw.exec(sql);
