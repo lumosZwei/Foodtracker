@@ -4,7 +4,7 @@ import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow } from '../util.js'
 import AddFood from './AddFood.jsx';
 import EditEntry from './EditEntry.jsx';
 import Ring from './Ring.jsx';
-import { Crest, MascotSays } from './Mascot.jsx';
+import { Logo, MascotSays } from './Mascot.jsx';
 import { mascotMessage } from '../tips.js';
 import { speechSupported } from '../useSpeech.js';
 
@@ -52,7 +52,7 @@ export default function Today({ aiEnabled }) {
   return (
     <>
       <header className="top brandbar">
-        <Crest size={44} />
+        <Logo size={34} wordmark={false} />
         <div className="daynav">
           <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Vorheriger Tag">
             ‹

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { Crest, MascotSays } from './Mascot.jsx';
+import { Logo, MascotSays } from './Mascot.jsx';
 
 export default function Login({ session, onLogin }) {
   const setup = session.needsSetup;
@@ -36,7 +36,7 @@ export default function Login({ session, onLogin }) {
 
   return (
     <main className="auth">
-      <Crest size={130} />
+      <Logo size={56} />
       {setup ? (
         <MascotSays mood="happy" size={70}>
           Willkommen! Leg dein Konto an. Als erstes Konto bist du <strong>Admin</strong> und kannst später weitere Konten für Familie

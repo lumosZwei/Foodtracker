@@ -1,17 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-    <rect width="512" height="512" rx="112" fill="#d9532b"/>
-    <g transform="translate(17 22) scale(2.3)">
-    <circle cx="56" cy="58" r="24" fill="#e2873f"/><circle cx="144" cy="58" r="24" fill="#e2873f"/>
-    <circle cx="57" cy="60" r="13" fill="#ffb3a7"/><circle cx="143" cy="60" r="13" fill="#ffb3a7"/>
-    <ellipse cx="100" cy="112" rx="76" ry="68" fill="#f4a259"/>
-    <path d="M100 46c-8 0-12 6-12 12 4-3 8-4 12-4s8 1 12 4c0-6-4-12-12-12z" fill="#e2873f"/>
-    <ellipse cx="100" cy="128" rx="56" ry="48" fill="#fff4e2"/>
-    <ellipse cx="60" cy="126" rx="15" ry="10" fill="#ff9e8f" opacity=".75"/>
-    <ellipse cx="140" cy="126" rx="15" ry="10" fill="#ff9e8f" opacity=".75"/>
-    <path d="M70 106q8-10 16 0M114 106q8-10 16 0" stroke="#3b2a22" stroke-width="5" stroke-linecap="round" fill="none"/>
-    <ellipse cx="100" cy="118" rx="6.5" ry="4.5" fill="#e0603c"/>
-    
-    <path d="M89 124q5.5 7 11 0q5.5 7 11 0" stroke="#3b2a22" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    <rect x="95.5" y="126" width="9" height="8" rx="2" fill="#fff" stroke="#3b2a22" stroke-width="1.8"/>
-    <line x1="100" y1="126" x2="100" y2="134" stroke="#3b2a22" stroke-width="1.4"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bissen">
+    <defs><mask id="bite"><rect width="512" height="512" fill="#fff"/><circle cx="411" cy="204" r="36" fill="#000"/><circle cx="378" cy="140" r="36" fill="#000"/><circle cx="318" cy="100" r="36" fill="#000"/></mask></defs>
+    <rect width="512" height="512" rx="112" fill="#ef6a3a"/>
+    <circle cx="256" cy="256" r="150" fill="#fff8ee" mask="url(#bite)"/>
   </svg>
