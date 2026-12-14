@@ -10,7 +10,6 @@ import { MascotSays } from './components/Mascot.jsx';
 
 const TABS = [
   { id: 'today', label: 'Tagebuch', icon: '📒' },
-  { id: 'gym', label: 'Training', icon: '🏋️' },
   { id: 'progress', label: 'Verlauf', icon: '📈' },
   { id: 'profile', label: 'Profil', icon: '🐹' },
 ];
@@ -19,6 +18,7 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [tab, setTab] = useState('today');
+  const [sub, setSub] = useState('progress'); // im Verlauf-Tab: Verlauf oder Training
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
@@ -68,8 +68,19 @@ export default function App() {
   return (
     <main className="app" key={user.id}>
       {tab === 'today' && <Today aiEnabled={session.aiEnabled} user={user} />}
-      {tab === 'gym' && <Gym />}
-      {tab === 'progress' && <Progress targets={profile.targets} />}
+      {tab === 'progress' && (
+        <>
+          <div className="tabs sub-tabs">
+            <button className={sub === 'progress' ? 'active' : ''} onClick={() => setSub('progress')}>
+              📈 Verlauf
+            </button>
+            <button className={sub === 'gym' ? 'active' : ''} onClick={() => setSub('gym')}>
+              🏋️ Training
+            </button>
+          </div>
+          {sub === 'gym' ? <Gym /> : <Progress targets={profile.targets} />}
+        </>
+      )}
       {tab === 'profile' && (
         <>
           <Profile data={profile} onSaved={setProfile} />
