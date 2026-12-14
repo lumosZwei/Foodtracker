@@ -8,18 +8,21 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
   <img src="docs/screenshots/tagebuch.png" width="200" alt="Tagebuch mit Kalorienring, Makros und Wasser">
   <img src="docs/screenshots/eintragen.png" width="200" alt="Eintragen: ein Suchfeld mit Favoriten und zuletzt Gegessenem">
   <img src="docs/screenshots/ki-eingabe.png" width="200" alt="KI-Eingabe: Freitext wird zu einzelnen Einträgen">
-  <img src="docs/screenshots/training.png" width="200" alt="Training mit Sätzen pro Übung">
+  <img src="docs/screenshots/training.png" width="200" alt="Training mit Kohlenhydrat-Empfehlung für morgen">
   <img src="docs/screenshots/verlauf.png" width="200" alt="Verlauf mit Wochenrückblick und Kalorien der letzten 7 Tage">
 </p>
 
 ## Was die App kann
 
+- Drei Bereiche: Tagebuch, Verlauf (mit Training) und Profil
 - Tagebuch mit Frühstück, Mittag, Abend und Snacks, dazu Kalorienring, Makro-Balken und Wasserzähler
 - Kalorienziel aus Größe, Gewicht, Alter, Aktivität und Ziel (Mifflin-St Jeor). Ziel und Makroverteilung lassen sich auch selbst festlegen.
-- Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel und gespeicherte Lieblingsmahlzeiten
-- Barcode-Scanner über die Handykamera (EAN/UPC), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly
+- Ein Suchfeld zum Eintragen: Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel und gespeicherte Lieblingsmahlzeiten. Suchergebnisse speichert der Server 7 Tage zwischen, damit das Limit von Open Food Facts reicht und bei einem Ausfall alte Treffer kommen.
+- Barcode-Scanner über die Handykamera (EAN-13 und EAN-8), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly. Ein Code zählt erst nach drei gleichen Treffern mit gültiger Prüfziffer.
+- Kennt Open Food Facts einen Barcode nicht, fotografiert man die Nährwerttabelle. Die KI liest sie ab und die App merkt sich das Produkt unter dem Barcode.
 - KI-Eingabe per Text, Sprache oder Foto vom Teller. Die Vorschläge lassen sich vor dem Speichern bearbeiten.
-- Training mit Sätzen pro Übung, Rekorden, Verlauf pro Übung und Ausdauer-Aktivitäten. Verbrannte Kalorien schätzt die App über MET-Werte und rechnet sie dem Tagesziel gut.
+- Training (unter *Verlauf*) mit Sätzen pro Übung, Rekorden, Verlauf pro Übung und Ausdauer-Aktivitäten. Verbrannte Kalorien schätzt die App über MET-Werte und rechnet sie dem Tagesziel gut.
+- "Morgen Training?": Kohlenhydrat-Empfehlung für den Vortag in drei Stufen (5, 7 oder 10 g pro kg Körpergewicht) mit Balken für das heute Gegessene
 - Verlauf mit Kalorien der letzten 7 Tage, Gewichtskurve und einem Wochenrückblick von Krümel
 - Freunde mit gemeinsamer Wochen-Rangliste
 - Erinnerung per Web Push, wenn mittags noch nichts eingetragen ist
@@ -44,7 +47,7 @@ flowchart LR
 | --- | --- |
 | `web/` | React 19 und Vite, als PWA mit Service Worker |
 | `server/` | [Hono](https://hono.dev) als Cloudflare Worker mit D1. Lokal läuft derselbe Code mit Node.js und SQLite. |
-| `server/test/` | 33 Tests mit dem eingebauten Test-Runner von Node |
+| `server/test/` | 37 Tests mit dem eingebauten Test-Runner von Node |
 | `.github/workflows/` | CI (Tests und Build bei jedem Push) und ein stündlicher Erreichbarkeits-Check |
 
 ## Entscheidungen
@@ -76,12 +79,12 @@ Beim ersten Öffnen legt man ein Konto an, das automatisch Admin ist.
 
 ## Auf Cloudflare Workers veröffentlichen
 
-Im kostenlosen Workers-Plan liegt das Frontend als statische Dateien bei Cloudflare, die API läuft als Worker und die Daten in D1.
+Die App läuft ausschließlich auf Cloudflare Workers. Im kostenlosen Plan liegt das Frontend als statische Dateien bei Cloudflare, die API läuft als Worker und die Daten in D1. Die Konfiguration steht in `wrangler.jsonc`.
 
-1. Unter *Workers & Pages* einen Worker mit dem eigenen Fork verbinden. Build-Befehl `npm run build`, Deploy-Befehl `npx wrangler deploy`.
+1. Unter *Workers & Pages* einen Worker mit dem eigenen Fork verbinden (Workers Builds). Build-Befehl `npm run build`, Deploy-Befehl `npx wrangler deploy`.
 2. Eine D1-Datenbank und einen KV-Namespace für Backups anlegen und ihre IDs in `wrangler.jsonc` eintragen. Die Tabellen legt der Worker beim ersten Aufruf an.
 3. `DEEPSEEK_API_KEY` im Worker unter *Settings → Variables and Secrets* als Secret anlegen.
-4. Jeder Push auf `main` baut und veröffentlicht die App neu.
+4. Jeder Push auf `main` baut und veröffentlicht die App neu. Pull Requests bekommen eine Vorschau-Version mit eigener, leerer Datenbank (`previews` in `wrangler.jsonc`), damit Tests dort keine echten Daten berühren. Ob ein Deploy geklappt hat, zeigt der Check *Workers Builds* am Commit auf GitHub.
 
 Die Seite ist dann öffentlich. Das erste Konto direkt nach dem Deploy anlegen und die Selbst-Registrierung ausgeschaltet lassen. Auf dem iPhone installiert man die App in Safari über *Teilen → Zum Home-Bildschirm*, auf Android in Chrome über *App installieren*.
 
