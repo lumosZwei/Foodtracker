@@ -60,7 +60,7 @@ textarea { resize: vertical; }
 }
 .primary { background: var(--accent); color: #fff; box-shadow: 0 4px 0 var(--accent-dark); }
 .primary:active:not(:disabled), .secondary:active, .danger:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-dark); }
-.primary:disabled { opacity: 0.45; cursor: default; }
+.primary:disabled, .primary.disabled { opacity: 0.45; cursor: default; }
 .secondary { background: var(--card); color: var(--accent); border: 2px solid var(--edge); box-shadow: 0 4px 0 var(--edge); }
 .danger { color: var(--danger); border: 2px solid var(--edge); box-shadow: 0 4px 0 var(--edge); }
 .wide { width: 100%; margin-top: 14px; }

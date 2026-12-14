@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BarcodeDetector as ZXingDetector, prepareZXingModule } from 'barcode-detector/ponyfill';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+import { validGtin } from '../gtin.js';
 
 // WASM-Datei selbst ausliefern statt vom CDN zu laden (funktioniert auch offline)
 prepareZXingModule({
@@ -9,7 +10,9 @@ prepareZXingModule({
   },
 });
 
-const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+// Nur EAN: UPC-E wurde oft fälschlich aus Teilen eines langen Codes gelesen. UPC-A liest ZXing ohnehin als EAN-13.
+const FORMATS = ['ean_13', 'ean_8'];
+const CONFIRM = 3; // so oft muss derselbe Code hintereinander erkannt werden
 
 async function createDetector() {
   if ('BarcodeDetector' in window) {
@@ -46,23 +49,27 @@ export default function Scanner({ onDetected }) {
         video.srcObject = stream;
         await video.play();
         const detector = await createDetector();
+        let last = null;
+        let hits = 0;
         const tick = async () => {
           if (stopped) return;
           try {
             if (video.readyState >= 2) {
               const codes = await detector.detect(video);
-              const code = codes.find((c) => /^\d{8,14}$/.test(c.rawValue));
-              if (code) {
+              const code = codes.find((c) => validGtin(c.rawValue))?.rawValue ?? null;
+              hits = code && code === last ? hits + 1 : code ? 1 : 0;
+              last = code;
+              if (hits >= CONFIRM) {
                 stopped = true;
                 navigator.vibrate?.(60);
-                onDetectedRef.current(code.rawValue);
+                onDetectedRef.current(code);
                 return;
               }
             }
           } catch {
             /* einzelner Frame fehlgeschlagen */
           }
-          timer = setTimeout(tick, 250);
+          timer = setTimeout(tick, 150);
         };
         tick();
       } catch (err) {

@@ -28,12 +28,25 @@ export function normalizeProduct(p) {
   };
 }
 
-async function offFetch(path, timeoutMs = 8000) {
-  const res = await fetch(BASE + path, {
-    headers: { 'User-Agent': UA, Accept: 'application/json' },
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw new Error(`Open Food Facts antwortet mit ${res.status}`);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Holt JSON von Open Food Facts, versucht es bei Netz- oder Serverfehlern einmal erneut. 404 ergibt null. */
+async function offFetch(path, timeoutMs = 8000, retry = true) {
+  let res;
+  try {
+    res = await fetch(BASE + path, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (err) {
+    if (retry) return wait(600).then(() => offFetch(path, timeoutMs, false));
+    throw err;
+  }
+  if (res.status === 404) return null; // unbekanntes Produkt: OFF antwortet mit 404
+  if (!res.ok) {
+    if (retry && res.status >= 500) return wait(600).then(() => offFetch(path, timeoutMs, false));
+    throw new Error(`Open Food Facts antwortet mit ${res.status}`);
+  }
   return res.json();
 }
 
@@ -48,21 +61,27 @@ export async function searchProducts(query, { lang = 'de', pageSize = 25 } = {})
     fields: FIELDS,
   });
   const data = await offFetch(`/cgi/search.pl?${params}`);
-  return (data.products || []).map(normalizeProduct).filter(Boolean);
+  return (data?.products || []).map(normalizeProduct).filter(Boolean);
 }
 
 export async function getProduct(db, barcode) {
-  const cached = await db.get("SELECT json FROM foods WHERE barcode = ? AND fetched_at > datetime('now', '-30 days')", barcode);
+  // Selbst abfotografierte Nährwerttabellen (source 'label') laufen nicht ab
+  const cached = await db.get(
+    "SELECT json FROM foods WHERE barcode = ? AND (fetched_at > datetime('now', '-30 days') OR json_extract(json, '$.source') = 'label')",
+    barcode
+  );
   if (cached) return JSON.parse(cached.json);
 
   const data = await offFetch(`/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${FIELDS}`);
-  const product = data.status === 1 ? normalizeProduct({ code: barcode, ...data.product }) : null;
-  if (product) {
-    await db.run(
-      "INSERT INTO foods (barcode, json) VALUES (?, ?) ON CONFLICT(barcode) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')",
-      barcode,
-      JSON.stringify(product)
-    );
-  }
+  const product = data?.status === 1 ? normalizeProduct({ code: barcode, ...data.product }) : null;
+  if (product) await saveProduct(db, product);
   return product;
+}
+
+export async function saveProduct(db, product) {
+  await db.run(
+    "INSERT INTO foods (barcode, json) VALUES (?, ?) ON CONFLICT(barcode) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')",
+    product.barcode,
+    JSON.stringify(product)
+  );
 }

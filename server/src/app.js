@@ -3,8 +3,8 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
 import { getSetting, setSetting } from './schema.js';
 import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
-import { searchProducts, getProduct } from './off.js';
-import { parseMealText, checkImage, AiError } from './ai.js';
+import { searchProducts, getProduct, saveProduct } from './off.js';
+import { parseMealText, parseLabel, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
 import { gymDay, gymRoutes } from './gym.js';
 import {
@@ -98,7 +98,7 @@ const userProfile = (u) => {
   return { profile: { ...DEFAULT_PROFILE, ...(stored || {}) }, configured: !!stored };
 };
 
-export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProducts = searchProducts, fetchProduct = getProduct, parseMeal = parseMealText }) {
+export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProducts = searchProducts, fetchProduct = getProduct, parseMeal = parseMealText, readLabel = parseLabel }) {
   const app = new Hono();
 
   const userCount = async () => (await db.get('SELECT COUNT(*) AS n FROM users')).n;
@@ -561,12 +561,22 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
 
   // --- Lebensmittel (Open Food Facts) ---
   app.get('/api/foods/search', async (c) => {
-    const q = (c.req.query('q') || '').trim();
-    if (q.length < 2) return c.json([]);
+    const q = (c.req.query('q') || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 100);
+    if (q.length < 3) return c.json([]);
+    const cached = await db.get('SELECT json, fetched_at > datetime(\'now\', \'-7 days\') AS fresh FROM searches WHERE q = ?', q);
+    if (cached?.fresh) return c.json(JSON.parse(cached.json));
     try {
-      return c.json(await fetchProducts(q));
+      const products = await fetchProducts(q);
+      await db.run(
+        "INSERT INTO searches (q, json) VALUES (?, ?) ON CONFLICT(q) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')",
+        q,
+        JSON.stringify(products)
+      );
+      return c.json(products);
     } catch (err) {
-      return c.json({ error: `Suche fehlgeschlagen: ${err.message}` }, 502);
+      console.error(`Open Food Facts Suche "${q}":`, err.message);
+      if (cached) return c.json(JSON.parse(cached.json)); // lieber alte Treffer als gar keine
+      return c.json({ error: 'Die Lebensmittel-Datenbank antwortet gerade nicht. Versuch es gleich noch mal oder nimm die KI-Eingabe.' }, 502);
     }
   });
 
@@ -577,8 +587,22 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       const product = await fetchProduct(db, code);
       return product ? c.json(product) : c.json({ error: 'Produkt nicht gefunden' }, 404);
     } catch (err) {
-      return c.json({ error: `Abfrage fehlgeschlagen: ${err.message}` }, 502);
+      console.error(`Open Food Facts Barcode ${code}:`, err.message);
+      return c.json({ error: 'Die Lebensmittel-Datenbank antwortet gerade nicht. Versuch es gleich noch mal.' }, 502);
     }
+  });
+
+  // Unbekanntes Produkt: Nährwerttabelle abfotografieren, die KI liest sie ab, gespeichert unter dem Barcode
+  app.post('/api/foods/barcode/:code/label', async (c) => {
+    const code = c.req.param('code');
+    if (!/^\d{6,14}$/.test(code)) return c.json({ error: 'Ungültiger Barcode' }, 400);
+    const { image, name = '' } = await c.req.json().catch(() => ({}));
+    checkImage(image);
+    if ((await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY) return c.json({ error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' }, 429);
+    const product = await readLabel(image, code, String(name), env);
+    if (!product) return c.json({ error: 'Ich konnte die Nährwerttabelle nicht lesen. Probier ein schärferes Foto, möglichst gerade von vorn.' }, 422);
+    await saveProduct(db, product);
+    return c.json(product);
   });
 
   // --- KI (DeepSeek) ---

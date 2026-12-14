@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { computeTargets } from '../src/nutrition.js';
-import { normalizeProduct } from '../src/off.js';
-import { sanitizeItems } from '../src/ai.js';
+import { normalizeProduct, getProduct } from '../src/off.js';
+import { sanitizeItems, sanitizeLabel } from '../src/ai.js';
+import { validGtin } from '../../web/src/gtin.js';
 
 function client(app) {
   let cookie = '';
@@ -21,13 +22,20 @@ function client(app) {
   return req;
 }
 
+let searchCalls = 0;
+
 function base(env = {}) {
   const db = openDb(':memory:');
   const app = createApp({
     db,
     env,
-    fetchProducts: async (q) => [{ name: `Treffer ${q}`, kcal_100: 100 }],
+    fetchProducts: async (q) => {
+      searchCalls++;
+      if (q === 'kaputt') throw new Error('OFF 503');
+      return [{ name: `Treffer ${q}`, kcal_100: 100 }];
+    },
     fetchProduct: async (_db, code) => (code === '4000000000000' ? { name: 'Testprodukt', kcal_100: 250 } : null),
+    readLabel: async (_img, code, name) => (code === '4000000000017' ? { barcode: code, name: name || 'Etikett', kcal_100: 120, source: 'label' } : null),
     parseMeal: async (text) => ({ items: [{ name: text, kcal: 100, protein: 1, carbs: 2, fat: 3 }], meal: null }),
   });
   return { db, app };
@@ -116,6 +124,44 @@ test('Barcode und Suche', async () => {
   assert.equal((await req('/api/foods/barcode/abc')).status, 400);
   const res = await (await req('/api/foods/search?q=milch')).json();
   assert.equal(res[0].name, 'Treffer milch');
+});
+
+test('Suche: ab 3 Buchstaben, Ergebnisse zwischengespeichert, Fehler als 502', async () => {
+  const { req } = setup();
+  searchCalls = 0;
+  assert.deepEqual(await (await req('/api/foods/search?q=mi')).json(), []);
+  await req('/api/foods/search?q=Käse');
+  await req('/api/foods/search?q=%20k%C3%A4se%20');
+  assert.equal(searchCalls, 1);
+  assert.equal((await req('/api/foods/search?q=kaputt')).status, 502);
+});
+
+test('Nährwerttabelle per Foto für unbekannten Barcode', async () => {
+  const { req } = setup({ DEEPSEEK_API_KEY: 'x' });
+  const image = 'data:image/jpeg;base64,AAAA';
+  const ok = await req('/api/foods/barcode/4000000000017/label', { method: 'POST', body: { image, name: 'Pudding' } });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).name, 'Pudding');
+  assert.equal((await req('/api/foods/barcode/4000000000024/label', { method: 'POST', body: { image } })).status, 422);
+  assert.equal((await req('/api/foods/barcode/4000000000017/label', { method: 'POST', body: { image: 'kein bild' } })).status, 400);
+});
+
+test('Abfotografierte Tabelle läuft im Cache nicht ab', async () => {
+  const db = openDb(':memory:');
+  const label = { barcode: '4000000000017', name: 'Pudding', kcal_100: 120, source: 'label' };
+  await db.run("INSERT INTO foods (barcode, json, fetched_at) VALUES (?, ?, '2020-01-01')", label.barcode, JSON.stringify(label));
+  assert.equal((await getProduct(db, label.barcode)).name, 'Pudding'); // kein Netzaufruf nötig
+});
+
+test('Prüfziffer und Etikett-Werte', () => {
+  assert.equal(validGtin('4006381333931'), true);
+  assert.equal(validGtin('4006381333932'), false);
+  assert.equal(validGtin('96385074'), true);
+  assert.equal(validGtin('123456'), false);
+  assert.equal(sanitizeLabel({ kcal_100: null }, '1'), null);
+  assert.equal(sanitizeLabel({ kcal_100: 5000 }, '1'), null);
+  const p = sanitizeLabel({ kcal_100: 75.4, protein_100: 10, carbs_100: 999, name: 'Pudding' }, '4000000000017');
+  assert.deepEqual([p.kcal_100, p.protein_100, p.carbs_100, p.name, p.source], [75, 10, 0, 'Pudding', 'label']);
 });
 
 test('Ohne Anmeldung kein Zugriff', async () => {

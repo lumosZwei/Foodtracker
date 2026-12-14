@@ -52,18 +52,12 @@ export function checkImage(image) {
   return image;
 }
 
-/** text: Beschreibung (bei Foto optional), image: data:-URL oder null */
-export async function parseMealText(text, env = globalThis.process?.env ?? {}, image = null) {
+/** Schickt eine Anfrage an DeepSeek und gibt die JSON-Antwort zurück. image: data:-URL oder null */
+async function askDeepSeek(env, system, userContent, image) {
   const apiKey = env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiError('Kein DEEPSEEK_API_KEY in der .env hinterlegt.', 503);
   const base = (env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
   const model = image ? env.DEEPSEEK_VISION_MODEL || 'deepseek-flash' : env.DEEPSEEK_MODEL || 'deepseek-chat';
-  const userContent = image
-    ? [
-        { type: 'text', text: text.trim() ? `Beschreibung: ${text.slice(0, 500)}` : 'Was ist auf dem Foto?' },
-        { type: 'image_url', image_url: { url: image } },
-      ]
-    : text.slice(0, 1000);
 
   let res;
   try {
@@ -77,32 +71,86 @@ export async function parseMealText(text, env = globalThis.process?.env ?? {}, i
         // shortcut: json_object ist für Bildanfragen nicht dokumentiert, daher dort weggelassen und Codeblöcke unten abgestreift
         ...(image ? {} : { response_format: { type: 'json_object' } }),
         messages: [
-          { role: 'system', content: image ? `${SYSTEM_PROMPT}\n\n${PHOTO_HINT}` : SYSTEM_PROMPT },
+          { role: 'system', content: system },
           { role: 'user', content: userContent },
         ],
       }),
       signal: AbortSignal.timeout(45000),
     });
   } catch (err) {
+    console.error('DeepSeek nicht erreichbar:', err.message);
     throw new AiError(`DeepSeek nicht erreichbar: ${err.message}`);
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
+    console.error(`DeepSeek-Fehler ${res.status} (${model}):`, detail.slice(0, 500));
     throw new AiError(`DeepSeek-Fehler ${res.status}: ${detail.slice(0, 200)}`, res.status === 401 ? 503 : 502);
   }
   const data = await res.json();
   const content = (data.choices?.[0]?.message?.content || '').replace(/^\s*```(?:json)?|```\s*$/g, '');
-  let parsed;
   try {
-    parsed = JSON.parse(content);
+    return { parsed: JSON.parse(content), usage: data.usage ?? null };
   } catch {
+    console.error('DeepSeek ohne gültiges JSON:', content.slice(0, 300));
     throw new AiError('DeepSeek hat kein gültiges JSON geliefert.');
   }
+}
+
+/** text: Beschreibung (bei Foto optional), image: data:-URL oder null */
+export async function parseMealText(text, env = globalThis.process?.env ?? {}, image = null) {
+  const userContent = image
+    ? [
+        { type: 'text', text: text.trim() ? `Beschreibung: ${text.slice(0, 500)}` : 'Was ist auf dem Foto?' },
+        { type: 'image_url', image_url: { url: image } },
+      ]
+    : text.slice(0, 1000);
+  const { parsed, usage } = await askDeepSeek(env, image ? `${SYSTEM_PROMPT}\n\n${PHOTO_HINT}` : SYSTEM_PROMPT, userContent, image);
   const meal = ['breakfast', 'lunch', 'dinner', 'snack'].includes(parsed.meal) ? parsed.meal : null;
   return {
     items: sanitizeItems(parsed),
     meal,
     note: typeof parsed.note === 'string' ? parsed.note.slice(0, 300) : null,
-    usage: data.usage ?? null,
+    usage,
   };
+}
+
+const LABEL_PROMPT = `Du liest Nährwerttabellen von Lebensmittelverpackungen ab.
+Lies die Werte pro 100 g (bzw. 100 ml) genau so ab, wie sie auf dem Foto stehen. Nicht schätzen.
+Steht nur kJ da, rechne in kcal um (kJ / 4,184). Ist eine Portionsgröße angegeben, gib sie in Gramm an.
+Ist der Produktname oder die Marke auf dem Foto zu sehen, gib sie an, sonst null.
+Ist keine Nährwerttabelle lesbar, setze kcal_100 auf null.
+Antworte ausschließlich mit JSON in genau diesem Format:
+{"name":"Proteinpudding Schoko","brand":"Milbona","kcal_100":75,"protein_100":10,"carbs_100":5.5,"fat_100":1.5,"serving_g":200}`;
+
+/** Prüft die von der KI gelesene Tabelle. Gibt ein Produkt (Werte pro 100 g) zurück oder null. */
+export function sanitizeLabel(raw, barcode, name) {
+  const num = (v, max) => {
+    const n = v == null || v === '' ? NaN : Number(v); // Number(null) wäre 0
+    return Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+  };
+  const kcal = num(raw?.kcal_100, 900);
+  if (kcal == null) return null;
+  const text = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 120) : null);
+  return {
+    barcode,
+    name: text(name) || text(raw.name) || `Produkt ${barcode}`,
+    brand: text(raw.brand),
+    kcal_100: Math.round(kcal),
+    protein_100: r1(num(raw.protein_100, 100) ?? 0),
+    carbs_100: r1(num(raw.carbs_100, 100) ?? 0),
+    fat_100: r1(num(raw.fat_100, 100) ?? 0),
+    serving_g: num(raw.serving_g, 5000) || null,
+    serving_label: null,
+    source: 'label',
+  };
+}
+
+/** Foto einer Nährwerttabelle -> Produkt pro 100 g, oder null wenn nichts lesbar ist */
+export async function parseLabel(image, barcode, name = '', env = globalThis.process?.env ?? {}) {
+  const userContent = [
+    { type: 'text', text: name.trim() ? `Produktname laut Nutzer: ${name.slice(0, 120)}` : 'Lies die Nährwerttabelle ab.' },
+    { type: 'image_url', image_url: { url: image } },
+  ];
+  const { parsed } = await askDeepSeek(env, LABEL_PROMPT, userContent, image);
+  return sanitizeLabel(parsed, barcode, name);
 }

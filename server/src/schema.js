@@ -94,6 +94,13 @@ export const TABLES = `
       json TEXT NOT NULL,
       fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- Cache für Suchergebnisse von Open Food Facts (schont deren Limit von 10 Suchen pro Minute)
+    CREATE TABLE IF NOT EXISTS searches (
+      q TEXT PRIMARY KEY,
+      json TEXT NOT NULL,
+      fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
 `;
 
 export const INDEXES = `

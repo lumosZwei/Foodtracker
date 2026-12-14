@@ -89,7 +89,7 @@ function SearchTab({ aiEnabled, onPick, onQuickAdd, onAi, onVoice, onScan, onMan
 
   useEffect(() => {
     const query = q.trim();
-    if (query.length < 2) {
+    if (query.length < 3) {
       setResults(null);
       return;
     }
@@ -105,7 +105,7 @@ function SearchTab({ aiEnabled, onPick, onQuickAdd, onAi, onVoice, onScan, onMan
       } finally {
         if (id === seq.current) setLoading(false);
       }
-    }, 450);
+    }, 700);
     return () => clearTimeout(timer);
   }, [q]);
 
@@ -400,14 +400,37 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
 function ScanTab({ onPick }) {
   const [status, setStatus] = useState(null);
   const [scanning, setScanning] = useState(true);
+  const [missing, setMissing] = useState(null); // Barcode, den Open Food Facts nicht kennt
+  const [name, setName] = useState('');
+  const [reading, setReading] = useState(false);
 
   async function lookup(code) {
     setScanning(false);
+    setMissing(null);
     setStatus(`Barcode ${code} wird gesucht…`);
     try {
       onPick(await api.get(`/foods/barcode/${code}`));
     } catch (err) {
-      setStatus(err.status === 404 ? `Produkt ${code} ist nicht in Open Food Facts.` : err.message);
+      if (err.status === 404) {
+        setMissing(code);
+        setStatus(`Produkt ${code} kenne ich noch nicht. Fotografier die Nährwerttabelle, dann lese ich sie ab und merke sie mir.`);
+      } else setStatus(err.message);
+    }
+  }
+
+  async function readLabel(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setReading(true);
+    setStatus('Ich lese die Nährwerttabelle…');
+    try {
+      const image = await shrinkPhoto(file, 1600);
+      onPick(await api.post(`/foods/barcode/${missing}/label`, { image, name }));
+    } catch (err) {
+      setStatus(err.message);
+    } finally {
+      setReading(false);
     }
   }
 
@@ -415,8 +438,17 @@ function ScanTab({ onPick }) {
     <>
       {scanning && <Scanner onDetected={lookup} />}
       {status && <p className="muted">{status}</p>}
+      {missing && (
+        <>
+          <input placeholder="Name des Produkts (optional)" value={name} onChange={(e) => setName(e.target.value)} />
+          <label className={`primary wide${reading ? ' disabled' : ''}`}>
+            📷 Nährwerttabelle fotografieren
+            <input type="file" accept="image/*" capture="environment" onChange={readLabel} disabled={reading} hidden />
+          </label>
+        </>
+      )}
       {!scanning && (
-        <button className="secondary wide" onClick={() => { setStatus(null); setScanning(true); }}>
+        <button className="secondary wide" onClick={() => { setStatus(null); setMissing(null); setScanning(true); }}>
           Erneut scannen
         </button>
       )}
