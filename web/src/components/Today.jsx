@@ -1,34 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { MEALS, addDays, fmt, formatDay, isoDate, mealForNow, mealLabel } from '../util.js';
+import { MEALS, addDays, fmt, formatDay, isoDate, mealLabel } from '../util.js';
 import AddFood from './AddFood.jsx';
 import EditEntry from './EditEntry.jsx';
 import ProteinSnacks from './ProteinSnacks.jsx';
 import Ring from './Ring.jsx';
 import { Logo, MascotSays } from './Mascot.jsx';
 import { mascotMessage } from '../tips.js';
-import { speechSupported } from '../useSpeech.js';
 
-function MacroBar({ label, value, target, className }) {
+function MacroBar({ label, short, value, target, className }) {
   const pct = target ? Math.min(100, (value / target) * 100) : 0;
   return (
-    <div className="macro">
-      <div className="macro-head">
-        <span>{label}</span>
-        <span className="muted">
-          {fmt(value)} / {fmt(target)} g
-        </span>
-      </div>
+    <div className="macro" title={`${label}: ${fmt(value)} von ${fmt(target)} g`}>
       <div className="bar">
         <div className={`bar-fill ${className}`} style={{ width: `${pct}%` }} />
       </div>
+      <span className="small">
+        <span className="sr-only">{label} </span>
+        <span aria-hidden>{short}</span> {fmt(value)}/{fmt(target)}
+      </span>
     </div>
   );
 }
 
+const SEEN_KEY = 'bissen:krümel-gesehen';
+
 function WaterCard({ date, ml, target, onChange }) {
-  const glasses = Math.max(1, Math.round(target / 250));
-  const full = Math.floor(ml / 250);
   const set = async (v) => {
     const next = Math.max(0, v);
     onChange(next); // sofort anzeigen, Server folgt
@@ -36,27 +33,18 @@ function WaterCard({ date, ml, target, onChange }) {
   };
   return (
     <section className="card water">
-      <div className="card-head">
-        <h2>💧 Wasser</h2>
+      <h2>
+        💧 Wasser{' '}
         <span className="muted">
           {fmt(ml / 1000, 2)} / {fmt(target / 1000, 1)} l
         </span>
-      </div>
-      <div className="water-row">
-        <button className="icon" onClick={() => set(ml - 250)} disabled={!ml} aria-label="Ein Glas weniger">
-          −
-        </button>
-        <div className="glasses" aria-hidden>
-          {Array.from({ length: Math.max(glasses, full) }, (_, i) => (
-            <span key={i} className={i < full ? 'glass on' : 'glass'} onClick={() => set((i + 1) * 250)}>
-              🥛
-            </span>
-          ))}
-        </div>
-        <button className="icon" onClick={() => set(ml + 250)} aria-label="Ein Glas (250 ml) mehr">
-          +
-        </button>
-      </div>
+      </h2>
+      <button className="water-btn" onClick={() => set(ml - 250)} disabled={!ml} aria-label="Ein Glas weniger">
+        −
+      </button>
+      <button className="water-btn plus" onClick={() => set(ml + 250)} aria-label="Ein Glas (250 ml) mehr">
+        +
+      </button>
     </section>
   );
 }
@@ -67,6 +55,7 @@ export default function Today({ aiEnabled }) {
   const [adding, setAdding] = useState(null); // { meal, mode }
   const [editing, setEditing] = useState(null);
   const [snacks, setSnacks] = useState(false);
+  const [seen, setSeen] = useState(() => localStorage.getItem(SEEN_KEY));
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
@@ -100,7 +89,7 @@ export default function Today({ aiEnabled }) {
     try {
       await api.post('/favorites', { name, items: entries.map(({ id, user_id, created_at, date, meal, ...e }) => e) });
       setError(null);
-      window.alert(`⭐ „${name.trim()}" gespeichert. Du findest sie unter + → Favoriten.`);
+      window.alert(`⭐ „${name.trim()}" gespeichert. Du findest sie oben, wenn du auf + tippst.`);
     } catch (err) {
       setError(err.message);
     }
@@ -154,17 +143,29 @@ export default function Today({ aiEnabled }) {
                 <span>🔥 +{fmt(day.burned)}</span>
               </div>
             )}
-            <MacroBar label="Eiweiß" value={totals.protein} target={t.protein} className="protein" />
-            <MacroBar label="Kohlenhydrate" value={totals.carbs} target={t.carbs} className="carbs" />
-            <MacroBar label="Fett" value={totals.fat} target={t.fat} className="fat" />
+            <div className="macros">
+              <MacroBar label="Eiweiß" short="E" value={totals.protein} target={t.protein} className="protein" />
+              <MacroBar label="Kohlenhydrate" short="K" value={totals.carbs} target={t.carbs} className="carbs" />
+              <MacroBar label="Fett" short="F" value={totals.fat} target={t.fat} className="fat" />
+            </div>
           </div>
         </section>
       )}
 
       {day && t && (() => {
         const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate(), trained: day.trained });
+        // Krümel meldet sich nur, wenn er etwas Neues zu sagen hat
+        const id = `${date}|${msg.text}`;
+        if (seen === id) return null;
+        const dismiss = () => {
+          localStorage.setItem(SEEN_KEY, id);
+          setSeen(id);
+        };
         return (
-          <MascotSays key={msg.mood + msg.text} mood={msg.mood}>
+          <MascotSays key={msg.mood + msg.text} mood={msg.mood} size={64} bounce={false}>
+            <button className="bubble-close" onClick={dismiss} aria-label="Krümels Hinweis ausblenden">
+              ✕
+            </button>
             {msg.text}
             {day.streak >= 2 && date === isoDate() && (
               <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
@@ -180,20 +181,41 @@ export default function Today({ aiEnabled }) {
 
       {t && <WaterCard date={date} ml={day.water} target={t.water} onChange={(ml) => setDay({ ...day, water: ml })} />}
 
-      <div className="ai-quick-row">
-        <button className="ai-quick" onClick={() => setAdding({ meal: mealForNow(), mode: 'ai' })}>
-          ✨ Was hast du gegessen? Einfach beschreiben…
-        </button>
-        {speechSupported && (
-          <button className="mic big" onClick={() => setAdding({ meal: mealForNow(), mode: 'voice' })} aria-label="Mahlzeit einsprechen">
-            🎤
-          </button>
-        )}
-      </div>
-
       {MEALS.map((m) => {
         const entries = day?.entries.filter((e) => e.meal === m.id) ?? [];
         const kcal = entries.reduce((s, e) => s + e.kcal, 0);
+        const menu = (
+          <details className="user-actions meal-menu">
+            <summary aria-label={`Mehr zu ${m.label}`}>⋯</summary>
+            <div>
+              {entries.length > 0 && (
+                <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; saveFavorite(m.id, entries); }}>
+                  ⭐ Als Favorit speichern
+                </button>
+              )}
+              <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; copyYesterday(m.id); }}>
+                ↺ Wie gestern
+              </button>
+            </div>
+          </details>
+        );
+        const add = (
+          <button className={`add ${entries.length ? '' : 'ghost'}`} onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
+            +
+          </button>
+        );
+        if (!entries.length)
+          return (
+            <section key={m.id} className="card meal empty">
+              <div className="meal-head">
+                <h2>
+                  <span aria-hidden>{m.icon}</span> {m.label} <span className="muted small">· noch leer</span>
+                </h2>
+                {menu}
+                {add}
+              </div>
+            </section>
+          );
         return (
           <section key={m.id} className="card meal">
             <div className="meal-head">
@@ -201,23 +223,9 @@ export default function Today({ aiEnabled }) {
                 <span aria-hidden>{m.icon}</span> {m.label}
               </h2>
               <span className="muted">{fmt(kcal)} kcal</span>
-              {entries.length > 0 && (
-                <button className="icon" onClick={() => saveFavorite(m.id, entries)} aria-label={`${m.label} als Favorit speichern`} title="Als Favorit speichern">
-                  ⭐
-                </button>
-              )}
-              <button className="add" onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
-                +
-              </button>
+              {menu}
+              {add}
             </div>
-            {entries.length === 0 && (
-              <p className="meal-empty">
-                Noch nichts hier. Tipp auf + zum Hinzufügen{' '}
-                <button className="link small" onClick={() => copyYesterday(m.id)}>
-                  oder wie gestern ↺
-                </button>
-              </p>
-            )}
             {entries.map((e) => (
               <button key={e.id} className="entry" onClick={() => setEditing(e)}>
                 <div className="entry-main">
@@ -243,8 +251,8 @@ export default function Today({ aiEnabled }) {
           initialMode={adding.mode}
           aiEnabled={aiEnabled}
           onClose={() => setAdding(null)}
-          onAdded={() => {
-            setAdding(null);
+          onAdded={(keepOpen) => {
+            if (!keepOpen) setAdding(null);
             load();
           }}
         />

@@ -6,6 +6,7 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 
 <p>
   <img src="docs/screenshots/tagebuch.png" width="200" alt="Tagebuch mit Kalorienring, Makros und Wasser">
+  <img src="docs/screenshots/eintragen.png" width="200" alt="Eintragen: ein Suchfeld mit Favoriten und zuletzt Gegessenem">
   <img src="docs/screenshots/ki-eingabe.png" width="200" alt="KI-Eingabe: Freitext wird zu einzelnen Einträgen">
   <img src="docs/screenshots/training.png" width="200" alt="Training mit Sätzen pro Übung">
   <img src="docs/screenshots/verlauf.png" width="200" alt="Verlauf mit Wochenrückblick und Kalorien der letzten 7 Tage">

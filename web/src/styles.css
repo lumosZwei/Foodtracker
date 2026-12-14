@@ -316,3 +316,55 @@ summary { cursor: pointer; color: var(--accent); }
 .snack-protein { color: var(--mint-dark); white-space: nowrap; }
 .bubble-extra.link { padding: 0; text-align: left; }
 .row select { flex: 1.4; min-width: 0; }
+
+/* --- Einfacher eintragen --- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sub-tabs { margin-top: 0; }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
+.macros .bar { height: 7px; margin-bottom: 3px; }
+.card.water { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; }
+.card.water h2 { flex: 1; font-size: 1rem; }
+.card.water h2 .muted { font-weight: 600; }
+.water-btn { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--edge); font-size: 1.3rem; font-weight: 900; }
+.water-btn:disabled { opacity: 0.4; cursor: default; }
+.water-btn.plus { background: #e3f0fc; color: #2a6fb0; border-color: #c9e0f6; }
+.bubble { position: relative; }
+.bubble-close { float: right; margin: -6px -6px 0 6px; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); }
+.meal.empty { padding: 8px 12px 8px 16px; }
+.meal.empty h2 { font-size: 1rem; }
+.meal-menu summary { font-size: 1.4rem; font-weight: 900; padding: 0 6px; }
+.add.ghost { background: var(--card); color: var(--mint-dark); border: 2px solid var(--mint); box-shadow: none; }
+
+.meal-title select { font-weight: 900; font-size: 1.1rem; background: var(--accent-soft); color: var(--accent-dark); border: 0; border-radius: 99px; padding: 8px 14px; }
+.search-box { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 2px solid var(--edge); border-radius: 18px; padding: 4px; }
+.search-box:focus-within { border-color: var(--accent); }
+.search-box input { flex: 1; min-width: 0; border: 0; background: none; font-size: 1rem; padding: 10px; }
+.search-box input:focus { outline: none; }
+.search-btn { width: 44px; height: 44px; border-radius: 14px; background: var(--card); display: grid; place-items: center; flex: none; cursor: pointer; }
+.search-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.search-btn.mic-btn { background: var(--accent); color: #fff; }
+.ai-suggest { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 14px; background: var(--accent-soft); border: 2px dashed color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 18px; }
+.ai-suggest-main { flex: 1; text-align: left; color: var(--accent-dark); font-weight: 800; padding: 6px 0; }
+.ai-suggest .search-btn { color: var(--accent-dark); }
+.list.quick li { display: flex; align-items: center; gap: 6px; }
+.quick-main { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; padding: 9px 2px; }
+.quick-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav-star { color: #e0a400; }
+.list.quick .add { flex: none; }
+.manual-link { display: block; margin: 16px auto 0; font-weight: 700; }
+.back { margin-bottom: 6px; }
+.toast { position: sticky; bottom: 0; margin-top: 14px; display: flex; align-items: center; gap: 10px; background: var(--text); color: var(--bg); border-radius: 16px; padding: 10px 8px 10px 16px; animation: pop 0.2s ease-out; }
+.toast span { flex: 1; }
+.toast button { color: #ffb38f; font-weight: 900; padding: 8px 10px; }
+.ai-result li { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
+.ai-result-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ai-amount { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.ai-amount input { width: 70px; padding: 8px; }
+.ai-kcal { width: 44px; text-align: right; }
+.macros .small { white-space: nowrap; font-size: 0.75rem; }
+.list.quick li > .add { width: 38px; flex: none; padding: 0; }
+.list.quick li > .link { width: auto; padding: 0 6px; }
+.ai-result li > button { width: auto; flex: none; padding: 6px 8px; }
+.ai-amount { flex: none; }
+.list.quick li > .add { display: grid; place-items: center; justify-content: center; }
+.list.quick li > .quick-main { gap: 1px; justify-content: center; }

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { MEALS, fmt, scale } from '../util.js';
+import { MEALS, fmt, mealLabel, scale } from '../util.js';
 import Scanner from './Scanner.jsx';
 import Sheet from './Sheet.jsx';
-import { Mascot, MascotSays } from './Mascot.jsx';
-import { useSpeech } from '../useSpeech.js';
+import { MascotSays } from './Mascot.jsx';
+import { speechSupported, useSpeech } from '../useSpeech.js';
 
 /** Menge wählen und Lebensmittel (Werte pro 100 g) eintragen */
 function PortionPicker({ food, onBack, onAdd }) {
@@ -68,16 +68,23 @@ function PortionPicker({ food, onBack, onAdd }) {
   );
 }
 
-function SearchTab({ onPick }) {
+const pickEntry = ({ name, brand, barcode, amount_g, kcal, protein, carbs, fat, kcal_100, protein_100, carbs_100, fat_100, source }) => ({
+  name, brand, barcode, amount_g, kcal, protein, carbs, fat, kcal_100, protein_100, carbs_100, fat_100, source,
+});
+
+/** Ein Feld für alles: Favoriten + Zuletzt, beim Tippen eigene Treffer, KI-Schätzung und Open Food Facts */
+function SearchTab({ aiEnabled, onPick, onQuickAdd, onAi, onVoice, onScan, onManual }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState(null);
   const [recent, setRecent] = useState([]);
+  const [favs, setFavs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const seq = useRef(0);
 
   useEffect(() => {
     api.get('/recent').then(setRecent).catch(() => {});
+    api.get('/favorites').then(setFavs).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -102,43 +109,89 @@ function SearchTab({ onPick }) {
     return () => clearTimeout(timer);
   }, [q]);
 
-  const local = q.trim()
-    ? recent.filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()))
-    : recent;
+  async function removeFav(f) {
+    if (!window.confirm(`„${f.name}" aus den Favoriten löschen?`)) return;
+    await api.del(`/favorites/${f.id}`).catch(() => {});
+    setFavs(favs.filter((x) => x.id !== f.id));
+  }
+
+  const query = q.trim().toLowerCase();
+  const match = (name) => !query || name.toLowerCase().includes(query);
+  const own = [
+    ...favs.filter((f) => match(f.name)).map((f) => ({ key: `f-${f.id}`, fav: f, name: f.name, sub: `${f.items.map((i) => i.name).join(', ')} · ${fmt(f.items.reduce((s, i) => s + i.kcal, 0))} kcal`, items: f.items.map(pickEntry) })),
+    ...recent.filter((r) => match(r.name)).map((r) => ({
+      key: `r-${r.last_id}`,
+      food: r,
+      name: r.name,
+      sub: [r.brand, r.amount_g ? `${fmt(r.amount_g)} g` : null, `${fmt(r.kcal)} kcal`].filter(Boolean).join(' · '),
+      items: [pickEntry(r)],
+    })),
+  ].slice(0, query ? 6 : 20);
 
   return (
     <>
-      <input className="search" type="search" placeholder="Lebensmittel suchen…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-      {local.length > 0 && (
+      <div className="search-box">
+        <input type="search" placeholder="Was hast du gegessen?" aria-label="Was hast du gegessen?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        <button className="search-btn" onClick={onScan} aria-label="Barcode scannen" title="Barcode scannen">
+          <svg viewBox="0 0 24 24" aria-hidden><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8" /></svg>
+        </button>
+        {aiEnabled && speechSupported && (
+          <button className="search-btn mic-btn" onClick={onVoice} aria-label="Mahlzeit einsprechen" title="Einsprechen">
+            <svg viewBox="0 0 24 24" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          </button>
+        )}
+      </div>
+
+      {aiEnabled && query.length >= 2 && (
+        <div className="ai-suggest">
+          <button className="ai-suggest-main" onClick={() => onAi(q.trim())}>
+            ✨ „{q.trim()}“ von Krümel schätzen lassen
+          </button>
+          <label className="search-btn" aria-label="Foto vom Teller dazu" title="Foto vom Teller">
+            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && onAi(q.trim(), e.target.files[0])} />
+          </label>
+        </div>
+      )}
+
+      {own.length > 0 && (
         <>
-          <h4 className="list-title">Zuletzt gegessen</h4>
-          <ul className="list">
-            {local.slice(0, q ? 5 : 15).map((f) => (
-              <li key={`r-${f.last_id}`}>
-                <button onClick={() => onPick(f)}>
-                  <span>
-                    {f.name}
-                    {f.brand && <span className="muted small"> · {f.brand}</span>}
+          <h4 className="list-title">{query ? 'Deine Treffer' : 'Favoriten & zuletzt'}</h4>
+          <ul className="list quick">
+            {own.map((o) => (
+              <li key={o.key}>
+                <button className="quick-main" onClick={() => (o.food?.kcal_100 != null ? onPick(o.food) : onQuickAdd(o.items, o.name))}>
+                  <span className="quick-name">
+                    {o.fav && <span className="fav-star" aria-label="Favorit">★ </span>}
+                    {o.name}
                   </span>
-                  <span className="muted small">
-                    {f.kcal_100 != null ? `${fmt(f.kcal_100)} kcal/100 g` : `${fmt(f.kcal)} kcal`}
-                  </span>
+                  <span className="muted small">{o.sub}</span>
+                </button>
+                {o.fav && (
+                  <button className="link small" onClick={() => removeFav(o.fav)} aria-label={`${o.name} aus den Favoriten löschen`}>
+                    ✕
+                  </button>
+                )}
+                <button className="add" onClick={() => onQuickAdd(o.items, o.name)} aria-label={`${o.name} eintragen`}>
+                  +
                 </button>
               </li>
             ))}
           </ul>
         </>
       )}
+
+      {!query && !own.length && (
+        <MascotSays mood="normal" size={60} bounce={false}>
+          Such ein Lebensmittel, scann einen Barcode{aiEnabled ? ' oder beschreib mir einfach, was du gegessen hast' : ''}. Was du oft isst, steht danach hier zum schnellen Eintragen.
+        </MascotSays>
+      )}
+
       {loading && <p className="muted">Suche in Open Food Facts…</p>}
       {error && <p className="error">{error}</p>}
-      {results && (
+      {results && results.length > 0 && (
         <>
           <h4 className="list-title">Open Food Facts</h4>
-          {results.length === 0 && (
-            <MascotSays mood="wow" size={60} bounce={false}>
-              Hmm, das kenne ich nicht. Probier die KI-Eingabe oder trag es manuell ein.
-            </MascotSays>
-          )}
           <ul className="list">
             {results.map((f, i) => (
               <li key={`${f.barcode}-${i}`}>
@@ -152,6 +205,192 @@ function SearchTab({ onPick }) {
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {results && results.length === 0 && !own.length && <p className="muted">In Open Food Facts nichts gefunden.</p>}
+
+      <button className="link manual-link" onClick={onManual}>
+        Selbst eintragen (Kalorien und Makros)
+      </button>
+    </>
+  );
+}
+
+function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, autoListen = false }) {
+  const [text, setText] = useState(initialText);
+  const [items, setItems] = useState(null);
+  const [note, setNote] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [photo, setPhoto] = useState(null);
+  const speech = useSpeech({
+    onFinal: (spoken) => {
+      // Gesprochenes an vorhandenen Text anhängen und direkt schätzen lassen
+      const full = [text.trim(), spoken].filter(Boolean).join(', ');
+      setText(full);
+      analyse(null, full);
+    },
+  });
+
+  useEffect(() => {
+    if (initialPhoto) loadPhoto(initialPhoto);
+    else if (autoListen && speech.supported) speech.start();
+    else if (initialText) analyse(null, initialText);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function pickPhoto(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) loadPhoto(file);
+  }
+
+  async function loadPhoto(file) {
+    try {
+      const image = await shrinkPhoto(file);
+      setPhoto(image);
+      analyse(null, text, image);
+    } catch {
+      setError('Das Foto konnte nicht gelesen werden.');
+    }
+  }
+
+  async function analyse(e, input = text, image = photo) {
+    e?.preventDefault();
+    if (!input.trim() && !image) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const r = image ? await api.post('/ai/photo', { image, text: input }) : await api.post('/ai/parse', { text: input });
+      setItems(r.items);
+      setNote(r.note);
+      if (r.meal) setMeal(r.meal);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Menge ändern: Nährwerte proportional mitziehen
+  function setAmount(idx, value) {
+    setItems((list) =>
+      list.map((it, i) => {
+        if (i !== idx) return it;
+        const g = Number(value);
+        if (!(it.amount_g > 0 && g > 0)) return { ...it, amount_g: value };
+        const f = g / it.amount_g;
+        const r1 = (v) => Math.round(v * f * 10) / 10;
+        return { ...it, amount_g: g, kcal: Math.round(it.kcal * f), protein: r1(it.protein), carbs: r1(it.carbs), fat: r1(it.fat) };
+      })
+    );
+  }
+
+  const sum = items?.reduce((s, i) => s + Number(i.kcal || 0), 0) ?? 0;
+
+  return (
+    <>
+      {speech.listening && (
+        <MascotSays mood="wow" size={64}>
+          Ich höre zu…
+          <span className="bubble-extra">{speech.transcript || 'z. B. „Käsebrot mit Gouda und ein Glas Milch“'}</span>
+        </MascotSays>
+      )}
+      {speech.error && <p className="error">{speech.error}</p>}
+      <form onSubmit={analyse} className="ai-form">
+        <div className="ai-input">
+          <textarea
+            rows={2}
+            placeholder="z. B. 2 Brötchen mit Butter und Gouda, dazu ein Cappuccino"
+            value={speech.listening ? speech.transcript : text}
+            onChange={(e) => setText(e.target.value)}
+            readOnly={speech.listening}
+            autoFocus={!autoListen && !initialText}
+          />
+          {speech.supported && (
+            <button
+              type="button"
+              className={`mic ${speech.listening ? 'on' : ''}`}
+              onClick={speech.listening ? speech.stop : speech.start}
+              aria-label={speech.listening ? 'Aufnahme stoppen' : 'Spracheingabe starten'}
+            >
+              {speech.listening ? '■' : '🎤'}
+            </button>
+          )}
+          <label className="mic photo" aria-label="Foto der Mahlzeit">
+            📷
+            <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} hidden />
+          </label>
+        </div>
+        {photo && (
+          <div className="photo-preview">
+            <img src={photo} alt="Dein Foto" />
+            <button type="button" className="link small" onClick={() => setPhoto(null)}>
+              Foto entfernen
+            </button>
+          </div>
+        )}
+        {!items && (
+          <button className="primary wide" disabled={loading || speech.listening || (!text.trim() && !photo)}>
+            {loading ? 'Krümel rechnet nach…' : '✨ Nährwerte schätzen'}
+          </button>
+        )}
+      </form>
+      {error && <p className="error">{error}</p>}
+      {items && (
+        <>
+          {note && <p className="muted small">{note}</p>}
+          <ul className="list ai-result">
+            {items.map((it, idx) => (
+              <li key={idx}>
+                <span className="ai-result-name">
+                  <strong>{it.name}</strong>
+                  <span className="muted small">
+                    E {fmt(it.protein)} · K {fmt(it.carbs)} · F {fmt(it.fat)}
+                    {it.confidence === 'low' && ' · unsicher'}
+                  </span>
+                </span>
+                <label className="ai-amount">
+                  <input type="number" inputMode="decimal" min="0" value={it.amount_g ?? ''} onChange={(e) => setAmount(idx, e.target.value)} aria-label={`Menge ${it.name} in Gramm`} />
+                  g
+                </label>
+                <strong className="ai-kcal">{fmt(it.kcal)}</strong>
+                <button className="link" onClick={() => setItems(items.filter((_, i) => i !== idx))} aria-label={`${it.name} entfernen`}>
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button className="link small" disabled={loading} onClick={() => analyse()}>
+            {loading ? 'Krümel rechnet nach…' : '↻ Mit geändertem Text neu schätzen'}
+          </button>
+          <button
+            className="primary wide"
+            disabled={!items.length}
+            onClick={() =>
+              onAddMany(
+                items.map((i) => {
+                  const g = Number(i.amount_g) || null;
+                  const per100 = (v) => (g ? Math.round((Number(v) / g) * 1000) / 10 : null);
+                  return {
+                    name: i.name,
+                    amount_g: g,
+                    kcal: Number(i.kcal) || 0,
+                    protein: Number(i.protein) || 0,
+                    carbs: Number(i.carbs) || 0,
+                    fat: Number(i.fat) || 0,
+                    kcal_100: g ? Math.round((Number(i.kcal) / g) * 100) : null,
+                    protein_100: per100(i.protein),
+                    carbs_100: per100(i.carbs),
+                    fat_100: per100(i.fat),
+                    source: 'ai',
+                  };
+                })
+              )
+            }
+          >
+            {items.length} eintragen · {fmt(sum)} kcal
+          </button>
         </>
       )}
     </>
@@ -194,240 +433,6 @@ async function shrinkPhoto(file, max = 1280) {
   canvas.height = Math.round(bmp.height * f);
   canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', 0.82);
-}
-
-function AiTab({ meal, setMeal, onAddMany, autoListen = false }) {
-  const [text, setText] = useState('');
-  const [items, setItems] = useState(null);
-  const [note, setNote] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const speech = useSpeech({
-    onFinal: (spoken) => {
-      // Gesprochenes an vorhandenen Text anhängen und direkt schätzen lassen
-      const full = [text.trim(), spoken].filter(Boolean).join(', ');
-      setText(full);
-      analyse(null, full);
-    },
-  });
-
-  useEffect(() => {
-    if (autoListen && speech.supported) speech.start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const [photo, setPhoto] = useState(null);
-
-  async function pickPhoto(e) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const image = await shrinkPhoto(file);
-      setPhoto(image);
-      analyse(null, text, image);
-    } catch {
-      setError('Das Foto konnte nicht gelesen werden.');
-    }
-  }
-
-  async function analyse(e, input = text, image = photo) {
-    e?.preventDefault();
-    if (!input.trim() && !image) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const r = image ? await api.post('/ai/photo', { image, text: input }) : await api.post('/ai/parse', { text: input });
-      setItems(r.items.map((i) => ({ ...i, keep: true })));
-      setNote(r.note);
-      if (r.meal) setMeal(r.meal);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function update(idx, key, value) {
-    setItems((list) =>
-      list.map((it, i) => {
-        if (i !== idx) return it;
-        if (key === 'amount_g' && it.amount_g > 0 && Number(value) > 0) {
-          // Nährwerte proportional zur Menge anpassen
-          const f = Number(value) / it.amount_g;
-          return {
-            ...it,
-            amount_g: Number(value),
-            kcal: Math.round(it.kcal * f),
-            protein: Math.round(it.protein * f * 10) / 10,
-            carbs: Math.round(it.carbs * f * 10) / 10,
-            fat: Math.round(it.fat * f * 10) / 10,
-          };
-        }
-        return { ...it, [key]: value };
-      })
-    );
-  }
-
-  const chosen = items?.filter((i) => i.keep) ?? [];
-  const sum = chosen.reduce((s, i) => s + Number(i.kcal || 0), 0);
-
-  return (
-    <>
-      {speech.listening ? (
-        <MascotSays mood="wow" size={64}>
-          Ich höre zu… 👂
-          <span className="bubble-extra">{speech.transcript || 'z. B. „Käsebrot mit Gouda und ein Glas Milch“'}</span>
-        </MascotSays>
-      ) : (
-        !items &&
-        !loading && (
-          <MascotSays mood="normal" size={64} bounce={false}>
-            Beschreib mir, was du gegessen hast, tipp aufs 🎤 und sag es mir, oder mach mit 📷 ein Foto vom Teller!
-          </MascotSays>
-        )
-      )}
-      {speech.error && <p className="error">{speech.error}</p>}
-      {loading && (
-        <div className="thinking">
-          <Mascot mood="wow" size={64} bounce />
-          <span>Krümel rechnet nach…</span>
-        </div>
-      )}
-      <form onSubmit={analyse} className="ai-form">
-        <div className="ai-input">
-          <textarea
-            rows={3}
-            placeholder="z. B. 2 Brötchen mit Butter und Gouda, dazu ein Cappuccino"
-            value={speech.listening ? speech.transcript : text}
-            onChange={(e) => setText(e.target.value)}
-            readOnly={speech.listening}
-            autoFocus={!autoListen}
-          />
-          {speech.supported && (
-            <button
-              type="button"
-              className={`mic ${speech.listening ? 'on' : ''}`}
-              onClick={speech.listening ? speech.stop : speech.start}
-              aria-label={speech.listening ? 'Aufnahme stoppen' : 'Spracheingabe starten'}
-            >
-              {speech.listening ? '■' : '🎤'}
-            </button>
-          )}
-          <label className="mic photo" aria-label="Foto der Mahlzeit">
-            📷
-            <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} hidden />
-          </label>
-        </div>
-        {photo && (
-          <div className="photo-preview">
-            <img src={photo} alt="Dein Foto" />
-            <button type="button" className="link small" onClick={() => setPhoto(null)}>
-              Foto entfernen
-            </button>
-          </div>
-        )}
-        <button className="primary wide" disabled={loading || speech.listening || (!text.trim() && !photo)}>
-          {loading ? 'Schätze…' : '✨ Nährwerte schätzen'}
-        </button>
-      </form>
-      {error && <p className="error">{error}</p>}
-      {items && (
-        <>
-          {note && <p className="muted small">{note}</p>}
-          <ul className="ai-items">
-            {items.map((it, idx) => (
-              <li key={idx} className={it.keep ? '' : 'off'}>
-                <label className="ai-check">
-                  <input type="checkbox" checked={it.keep} onChange={(e) => update(idx, 'keep', e.target.checked)} />
-                  <input className="ai-name" value={it.name} onChange={(e) => update(idx, 'name', e.target.value)} />
-                </label>
-                <div className="ai-values">
-                  <label>
-                    g<input type="number" inputMode="decimal" value={it.amount_g ?? ''} onChange={(e) => update(idx, 'amount_g', e.target.value)} />
-                  </label>
-                  <label>
-                    kcal<input type="number" inputMode="decimal" value={it.kcal} onChange={(e) => update(idx, 'kcal', e.target.value)} />
-                  </label>
-                  <span className="muted small">
-                    E {fmt(it.protein, 1)} · K {fmt(it.carbs, 1)} · F {fmt(it.fat, 1)}
-                    {it.confidence === 'low' && ' · unsicher'}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <MealSelect meal={meal} setMeal={setMeal} />
-          <button
-            className="primary wide"
-            disabled={!chosen.length}
-            onClick={() =>
-              onAddMany(
-                chosen.map((i) => {
-                  const g = Number(i.amount_g) || null;
-                  const per100 = (v) => (g ? Math.round((Number(v) / g) * 1000) / 10 : null);
-                  return {
-                    name: i.name,
-                    amount_g: g,
-                    kcal: Number(i.kcal) || 0,
-                    protein: Number(i.protein) || 0,
-                    carbs: Number(i.carbs) || 0,
-                    fat: Number(i.fat) || 0,
-                    kcal_100: g ? Math.round((Number(i.kcal) / g) * 100) : null,
-                    protein_100: per100(i.protein),
-                    carbs_100: per100(i.carbs),
-                    fat_100: per100(i.fat),
-                    source: 'ai',
-                  };
-                })
-              )
-            }
-          >
-            {chosen.length} Einträge hinzufügen ({fmt(sum)} kcal)
-          </button>
-        </>
-      )}
-    </>
-  );
-}
-
-function FavoritesTab({ onAddMany }) {
-  const [favs, setFavs] = useState(null);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    api.get('/favorites').then(setFavs).catch((err) => setError(err.message));
-  }, []);
-  async function remove(f) {
-    if (!window.confirm(`„${f.name}" aus den Favoriten löschen?`)) return;
-    await api.del(`/favorites/${f.id}`);
-    setFavs(favs.filter((x) => x.id !== f.id));
-  }
-  if (error) return <p className="error">{error}</p>;
-  if (!favs) return <p className="muted">Lädt…</p>;
-  if (!favs.length)
-    return (
-      <MascotSays mood="normal" size={60} bounce={false}>
-        Noch keine Favoriten. Tipp im Tagebuch bei einer Mahlzeit auf ⭐, dann kannst du sie hier mit einem Tipp wieder eintragen.
-      </MascotSays>
-    );
-  return (
-    <ul className="list">
-      {favs.map((f) => (
-        <li key={f.id} className="fav">
-          <button onClick={() => onAddMany(f.items)}>
-            <span>
-              {f.name}
-              <span className="muted small"> · {f.items.map((i) => i.name).join(', ')}</span>
-            </span>
-            <span className="muted small">{fmt(f.items.reduce((s, i) => s + i.kcal, 0))} kcal</span>
-          </button>
-          <button className="link small" onClick={() => remove(f)} aria-label={`${f.name} löschen`}>
-            ✕
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 function ManualTab({ onAdd }) {
@@ -480,23 +485,20 @@ function ManualTab({ onAdd }) {
   );
 }
 
-function MealSelect({ meal, setMeal }) {
-  return (
-    <div className="chips meal-select">
-      {MEALS.map((m) => (
-        <button key={m.id} type="button" className={`chip ${meal === m.id ? 'active' : ''}`} onClick={() => setMeal(m.id)}>
-          {m.icon} {m.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export default function AddFood({ date, meal: initialMeal, initialMode = 'search', aiEnabled, onClose, onAdded }) {
-  const [mode, setMode] = useState(initialMode === 'voice' ? 'ai' : initialMode);
+  // mode: search | scan | ai | manual; ai trägt Starttext, Foto oder Mikro mit
+  const [mode, setMode] = useState(initialMode === 'voice' ? { id: 'ai', voice: true } : { id: initialMode });
   const [meal, setMeal] = useState(initialMeal);
   const [picked, setPicked] = useState(null);
   const [error, setError] = useState(null);
+  const [toast, setToast] = useState(null); // { text, ids }
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   async function save(entries) {
     try {
@@ -507,56 +509,84 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
     }
   }
 
-  const tabs = [
-    { id: 'search', label: '🔎 Suche' },
-    { id: 'scan', label: '📷 Scan' },
-    { id: 'ai', label: '✨ KI' },
-    { id: 'favorites', label: '⭐ Favoriten' },
-    { id: 'manual', label: '✏️ Manuell' },
-  ];
+  // Ein Tipp: sofort eintragen, Fenster bleibt offen, Rückgängig im Hinweis
+  async function quickAdd(entries, name) {
+    try {
+      const created = await api.post('/entries', entries.map((e) => ({ ...e, date, meal })));
+      setError(null);
+      setToast({ text: `${name} eingetragen · ${fmt(created.reduce((s, e) => s + e.kcal, 0))} kcal`, ids: created.map((e) => e.id) });
+      onAdded(true);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function undo() {
+    const ids = toast.ids;
+    setToast(null);
+    try {
+      await Promise.all(ids.map((id) => api.del(`/entries/${id}`)));
+      onAdded(true);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const back = (
+    <button className="link back" onClick={() => setMode({ id: 'search' })}>
+      ‹ Zurück
+    </button>
+  );
+
+  const heading = (
+    <label className="meal-title">
+      <span className="sr-only">Mahlzeit</span>
+      <select value={meal} onChange={(e) => setMeal(e.target.value)}>
+        {MEALS.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   return (
-    <Sheet onClose={onClose} title="Hinzufügen">
-      {!picked && (
-        <>
-          <MealSelect meal={meal} setMeal={setMeal} />
-          <div className="tabs">
-            {tabs.map((t) => (
-              <button key={t.id} className={mode === t.id ? 'active' : ''} onClick={() => setMode(t.id)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+    <Sheet onClose={onClose} title={`${mealLabel(meal)} eintragen`} heading={heading}>
       {error && <p className="error">{error}</p>}
       {picked ? (
-        <PortionPicker
-          food={picked}
-          onBack={() => setPicked(null)}
-          onAdd={(e) => save([e])}
-        />
+        <PortionPicker food={picked} onBack={() => setPicked(null)} onAdd={(e) => save([e])} />
       ) : (
         <>
-          {mode === 'search' && (
+          {mode.id === 'search' && (
             <SearchTab
-              onPick={(f) =>
-                f.kcal_100 != null
-                  ? setPicked(f)
-                  : save([{ name: f.name, brand: f.brand, amount_g: f.amount_g, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, source: f.source }])
-              }
+              aiEnabled={aiEnabled}
+              onPick={(f) => setPicked(f)}
+              onQuickAdd={quickAdd}
+              onAi={(text, photo) => setMode({ id: 'ai', text, photo })}
+              onVoice={() => setMode({ id: 'ai', voice: true })}
+              onScan={() => setMode({ id: 'scan' })}
+              onManual={() => setMode({ id: 'manual' })}
             />
           )}
-          {mode === 'scan' && <ScanTab onPick={setPicked} />}
-          {mode === 'ai' && !aiEnabled && (
+          {mode.id !== 'search' && back}
+          {mode.id === 'scan' && <ScanTab onPick={setPicked} />}
+          {mode.id === 'ai' && !aiEnabled && (
             <MascotSays mood="sleepy" size={72} bounce={false}>
-              Die KI ist noch nicht eingerichtet. Trag deinen <strong>DEEPSEEK_API_KEY</strong> in die <code>.env</code> ein und starte den Server neu. Dann kannst du hier tippen oder sprechen!
+              Die KI ist noch nicht eingerichtet. Trag deinen <strong>DEEPSEEK_API_KEY</strong> ein und starte den Server neu.
             </MascotSays>
           )}
-          {mode === 'ai' && aiEnabled && <AiTab meal={meal} setMeal={setMeal} onAddMany={save} autoListen={initialMode === 'voice'} />}
-          {mode === 'favorites' && <FavoritesTab onAddMany={save} />}
-          {mode === 'manual' && <ManualTab onAdd={(e) => save([e])} />}
+          {mode.id === 'ai' && aiEnabled && (
+            <AiTab setMeal={setMeal} onAddMany={save} initialText={mode.text} initialPhoto={mode.photo} autoListen={mode.voice} />
+          )}
+          {mode.id === 'manual' && <ManualTab onAdd={(e) => save([e])} />}
         </>
+      )}
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.text}</span>
+          <button onClick={undo}>Rückgängig</button>
+        </div>
       )}
     </Sheet>
   );
