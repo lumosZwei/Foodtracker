@@ -1,12 +1,91 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { addDays, fmt, formatDay, isoDate } from '../util.js';
-import { ACTIVITIES, EXERCISES, activityOf } from '../gym.js';
+import { ACTIVITIES, CARB_PLANS, EXERCISES, activityOf } from '../gym.js';
 import { MascotSays } from './Mascot.jsx';
 import { LineChart } from './Progress.jsx';
 import ProteinSnacks from './ProteinSnacks.jsx';
 
 const toNum = (v) => Number(String(v).replace(',', '.'));
+
+// shortcut: der Plan liegt nur im Browser (localStorage), bei Bedarf in die Datenbank verschieben
+const planKey = (date) => `carbplan:${date}`;
+function readPlan(date) {
+  try {
+    return localStorage.getItem(planKey(date));
+  } catch {
+    return null;
+  }
+}
+
+// Morgen Training? Empfehlung, wie viele Kohlenhydrate heute. Ändert die Tagesziele nicht.
+function CarbPlan({ date }) {
+  const [plan, setPlan] = useState(() => readPlan(date));
+  const [info, setInfo] = useState(null);
+
+  useEffect(() => setPlan(readPlan(date)), [date]);
+  useEffect(() => {
+    if (!plan) return;
+    Promise.all([api.get('/profile'), api.get(`/day/${date}`)]).then(
+      ([p, d]) => setInfo({ kg: p.profile.weightKg, carbs: d.totals.carbs }),
+      () => setInfo(null)
+    );
+  }, [plan, date]);
+
+  function choose(id) {
+    setPlan(id);
+    try {
+      id ? localStorage.setItem(planKey(date), id) : localStorage.removeItem(planKey(date));
+    } catch {
+      // ohne Speicher gilt die Wahl nur bis zum Neuladen
+    }
+  }
+
+  const cur = CARB_PLANS.find((c) => c.id === plan);
+  const title = date === isoDate() ? 'Morgen Training?' : 'Am Tag danach Training?';
+  const rec = cur && info?.kg ? Math.round(cur.gkg * info.kg) : null;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>🍝 {title}</h2>
+        <button className={`switch ${plan ? 'on' : ''}`} role="switch" aria-checked={!!plan} aria-label={title} onClick={() => choose(plan ? null : CARB_PLANS[0].id)}>
+          <span />
+        </button>
+      </div>
+      {!cur ? (
+        <p className="muted small">Schalt es ein, dann sag ich dir, wie viele Kohlenhydrate du an diesem Tag essen solltest, damit deine Speicher voll sind.</p>
+      ) : (
+        <>
+          <div className="chips">
+            {CARB_PLANS.map((c) => (
+              <button key={c.id} className={c.id === plan ? 'active' : ''} aria-pressed={c.id === plan} onClick={() => choose(c.id)}>
+                {c.label}
+              </button>
+            ))}
+          </div>
+          {rec && (
+            <>
+              <p className="carb-rec">
+                <strong>{fmt(rec)} g</strong> <span className="muted">Kohlenhydrate</span>
+              </p>
+              <div className="carb-bar">
+                <div style={{ width: `${Math.min(100, (info.carbs / rec) * 100)}%` }} />
+              </div>
+              <div className="carb-legend small">
+                <span>{fmt(info.carbs)} g gegessen</span>
+                <strong>{info.carbs >= rec ? 'Geschafft! 🎉' : `noch ${fmt(rec - info.carbs)} g`}</strong>
+              </div>
+            </>
+          )}
+          <p className="muted small">
+            {cur.gkg} g pro kg Körpergewicht. {cur.why}
+          </p>
+          <p className="carb-ideas small">{cur.ideas}</p>
+        </>
+      )}
+    </section>
+  );
+}
 
 export default function Gym() {
   const [date, setDate] = useState(isoDate());
@@ -121,6 +200,8 @@ export default function Gym() {
           </button>
         )}
       </MascotSays>
+
+      <CarbPlan date={date} />
 
       <section className="card">
         <div className="card-head">

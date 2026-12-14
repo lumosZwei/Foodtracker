@@ -33,3 +33,12 @@ export const PROTEIN_SNACKS = [
   { name: 'Edamame (TK)', portion: 150, portionLabel: '1/3 Beutel', kcal_100: 125, protein_100: 12, carbs_100: 6, fat_100: 5 },
   { name: 'Geröstete Erdnüsse', portion: 30, portionLabel: '1 Handvoll', kcal_100: 600, protein_100: 27, carbs_100: 12, fat_100: 48 },
 ];
+
+// Kohlenhydrate am Tag vor dem Training, g pro kg Körpergewicht.
+// Burke et al. 2011 (J Sports Sci 29 Suppl 1): 5–7 g/kg bei ~1 Std. Training, 10–12 g/kg Carb-Loading vor >90 Min.
+// Kraftsport: Slater & Phillips 2011 (4–7 g/kg).
+export const CARB_PLANS = [
+  { id: 'short', label: 'Kraft / bis 1 Std.', gkg: 5, why: 'Für eine normale Einheit füllen sich deine Speicher damit über Nacht wieder auf. Mehr bringt nichts.', ideas: '1 Teller Nudeln ≈ 90 g · 2 Scheiben Brot ≈ 40 g · 1 Banane ≈ 25 g' },
+  { id: 'mid', label: 'Ausdauer 1–1,5 Std.', gkg: 7, why: 'Damit sind deine Speicher für eine längere Einheit gut gefüllt.', ideas: '1 großer Teller Reis ≈ 110 g · 100 g Haferflocken ≈ 60 g · 2 Bananen ≈ 50 g' },
+  { id: 'long', label: 'Ausdauer über 1,5 Std.', gkg: 10, why: 'Das ist Carb-Loading. Es lohnt sich nur bei langen Einheiten, am besten schon ab vorgestern.', ideas: 'Viele kleine Portionen: Nudeln, Reis, Brot, Saft. Wenig Fett und Ballaststoffe, damit es nicht zu viel wird.' },
+];
