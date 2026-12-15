@@ -38,7 +38,7 @@ export default function EditEntry({ entry, onClose, onChanged }) {
       <div className="chips meal-select">
         {MEALS.map((m) => (
           <button key={m.id} className={`chip ${meal === m.id ? 'active' : ''}`} onClick={() => setMeal(m.id)}>
-            {m.icon} {m.label}
+            {m.label}
           </button>
         ))}
       </div>
