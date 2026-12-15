@@ -26,15 +26,6 @@ export function formatDay(iso) {
   return new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-/** Vorschlag für die Mahlzeit nach Uhrzeit */
-export function mealForNow() {
-  const h = new Date().getHours();
-  if (h < 10) return 'breakfast';
-  if (h < 15) return 'lunch';
-  if (h >= 17 && h < 22) return 'dinner';
-  return 'snack';
-}
-
 export const fmt = (n, digits = 0) =>
   (Number(n) || 0).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 

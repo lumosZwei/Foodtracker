@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { mascotSvg, iconSvg } from '../mascot.js';
 
-export function Mascot({ mood = 'normal', size = 96, bounce = false, className = '' }) {
+export function Mascot({ mood = 'normal', size = 96, bounce = false }) {
   const html = useMemo(() => mascotSvg(mood), [mood]);
   return (
     <span
-      className={`mascot ${bounce ? 'bounce' : ''} ${className}`}
+      className={`mascot ${bounce ? 'bounce' : ''}`}
       style={{ width: size, height: size * 1.05 }}
       dangerouslySetInnerHTML={{ __html: html }}
     />

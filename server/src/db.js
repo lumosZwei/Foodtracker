@@ -4,8 +4,6 @@ import { join } from 'node:path';
 import { nodeStore } from './store.js';
 import { TABLES, INDEXES } from './schema.js';
 
-export { getSetting, setSetting } from './schema.js';
-
 // SQLite für die lokale Entwicklung und die Tests. In Produktion läuft D1 (siehe worker.js).
 export function openDb(dataDir) {
   let file = ':memory:';

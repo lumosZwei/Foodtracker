@@ -150,10 +150,7 @@ export default function Progress({ targets }) {
                 {fmt(w.kg, 1)} kg
                 <button
                   className="link small"
-                  onClick={async () => {
-                    await api.del(`/weights/${w.date}`);
-                    load();
-                  }}
+                  onClick={() => api.del(`/weights/${w.date}`).then(load, (err) => setError(err.message))}
                   aria-label="Löschen"
                 >
                   ✕

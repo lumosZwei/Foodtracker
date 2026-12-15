@@ -2,8 +2,6 @@
 
 import { GYM_TABLES } from './gym.js';
 
-export const SCHEMA_VERSION = 2;
-
 export const TABLES = `
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
@@ -128,10 +126,6 @@ function statements(sql) {
  */
 export async function ensureSchema(store) {
   await store.batch([...statements(TABLES), ...statements(INDEXES)].map((sql) => ({ sql })));
-  await store.run(
-    "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO NOTHING",
-    JSON.stringify(SCHEMA_VERSION)
-  );
   await store.run("DELETE FROM sessions WHERE expires_at < datetime('now')");
 }
 

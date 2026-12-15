@@ -27,6 +27,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOGIN_MAX = 10; // Fehlversuche pro 15 Minuten
 const AI_PER_DAY = 200; // KI-Anfragen pro Nutzer und Tag, schützt das DeepSeek-Guthaben
 const MAX_BATCH = 100;
+const BARCODE_RE = /^\d{6,14}$/;
 
 function shiftDate(iso, days) {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -105,6 +106,17 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   const adminCount = async () => (await db.get('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1')).n;
   const signupOpen = async () => !!(await getSetting(db, 'signup_open', false));
   const freshUser = (id) => db.get('SELECT * FROM users WHERE id = ?', id);
+  const aiLimitHit = async (c) => (await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY;
+  const AI_LIMIT_MSG = { error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' };
+
+  // Neuestes Gewicht ins Profil übernehmen, damit das Kalorienziel mitwandert (auch nach dem Löschen)
+  async function syncProfileWeight(userId) {
+    const latest = await db.get('SELECT kg FROM weights WHERE user_id = ? ORDER BY date DESC LIMIT 1', userId);
+    const { profile, configured } = userProfile(await freshUser(userId));
+    if (configured && latest) {
+      await db.run('UPDATE users SET profile = ? WHERE id = ?', JSON.stringify({ ...profile, weightKg: latest.kg }), userId);
+    }
+  }
 
   async function startSession(c, userId) {
     const token = await createSession(db, userId);
@@ -307,7 +319,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   });
 
   app.put('/api/profile', async (c) => {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const p = { ...userProfile(await freshUser(uid(c))).profile };
     if (['male', 'female'].includes(body.sex)) p.sex = body.sex;
     for (const k of ['age', 'heightCm', 'weightKg']) if (Number(body[k]) > 0) p[k] = Number(body[k]);
@@ -382,7 +394,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   });
 
   app.post('/api/entries', async (c) => {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const list = Array.isArray(body) ? body : [body];
     if (!list.length || list.length > MAX_BATCH) return c.json({ error: `1 bis ${MAX_BATCH} Einträge auf einmal` }, 400);
     let rows;
@@ -408,7 +420,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.patch('/api/entries/:id', async (c) => {
     let e;
     try {
-      e = cleanEntry(await c.req.json(), true);
+      e = cleanEntry(await c.req.json().catch(() => ({})), true);
     } catch (err) {
       return c.json({ error: err.message }, 400);
     }
@@ -582,7 +594,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
 
   app.get('/api/foods/barcode/:code', async (c) => {
     const code = c.req.param('code');
-    if (!/^\d{6,14}$/.test(code)) return c.json({ error: 'Ungültiger Barcode' }, 400);
+    if (!BARCODE_RE.test(code)) return c.json({ error: 'Ungültiger Barcode' }, 400);
     try {
       const product = await fetchProduct(db, code);
       return product ? c.json(product) : c.json({ error: 'Produkt nicht gefunden' }, 404);
@@ -595,10 +607,10 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   // Unbekanntes Produkt: Nährwerttabelle abfotografieren, die KI liest sie ab, gespeichert unter dem Barcode
   app.post('/api/foods/barcode/:code/label', async (c) => {
     const code = c.req.param('code');
-    if (!/^\d{6,14}$/.test(code)) return c.json({ error: 'Ungültiger Barcode' }, 400);
+    if (!BARCODE_RE.test(code)) return c.json({ error: 'Ungültiger Barcode' }, 400);
     const { image, name = '' } = await c.req.json().catch(() => ({}));
     checkImage(image);
-    if ((await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY) return c.json({ error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' }, 429);
+    if (await aiLimitHit(c)) return c.json(AI_LIMIT_MSG, 429);
     const product = await readLabel(image, code, String(name), env);
     if (!product) return c.json({ error: 'Ich konnte die Nährwerttabelle nicht lesen. Probier ein schärferes Foto, möglichst gerade von vorn.' }, 422);
     await saveProduct(db, product);
@@ -609,14 +621,14 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.post('/api/ai/parse', async (c) => {
     const { text } = await c.req.json().catch(() => ({}));
     if (!text || !String(text).trim()) return c.json({ error: 'Text fehlt' }, 400);
-    if ((await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY) return c.json({ error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' }, 429);
+    if (await aiLimitHit(c)) return c.json(AI_LIMIT_MSG, 429);
     return c.json(await parseMeal(String(text), env));
   });
 
   app.post('/api/ai/photo', async (c) => {
     const { image, text = '' } = await c.req.json().catch(() => ({}));
     checkImage(image);
-    if ((await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY) return c.json({ error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' }, 429);
+    if (await aiLimitHit(c)) return c.json(AI_LIMIT_MSG, 429);
     return c.json(await parseMeal(String(text), env, image));
   });
 
@@ -624,7 +636,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.get('/api/weights', async (c) => c.json(await db.all('SELECT date, kg FROM weights WHERE user_id = ? ORDER BY date', uid(c))));
 
   app.post('/api/weights', async (c) => {
-    const { date, kg } = await c.req.json();
+    const { date, kg } = await c.req.json().catch(() => ({}));
     if (!DATE_RE.test(date || '') || !(Number(kg) > 20 && Number(kg) < 400)) return c.json({ error: 'Ungültige Eingabe' }, 400);
     await db.run(
       'INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg',
@@ -632,17 +644,13 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       date,
       r1(kg)
     );
-    // aktuelles Gewicht ins Profil übernehmen, damit das Kalorienziel mitwandert
-    const latest = await db.get('SELECT kg FROM weights WHERE user_id = ? ORDER BY date DESC LIMIT 1', uid(c));
-    const { profile, configured } = userProfile(await freshUser(uid(c)));
-    if (configured && latest) {
-      await db.run('UPDATE users SET profile = ? WHERE id = ?', JSON.stringify({ ...profile, weightKg: latest.kg }), uid(c));
-    }
+    await syncProfileWeight(uid(c));
     return c.json({ date, kg: r1(kg) }, 201);
   });
 
   app.delete('/api/weights/:date', async (c) => {
     await db.run('DELETE FROM weights WHERE user_id = ? AND date = ?', uid(c), c.req.param('date'));
+    await syncProfileWeight(uid(c));
     return c.body(null, 204);
   });
 
