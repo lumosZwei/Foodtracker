@@ -50,14 +50,14 @@ async function offFetch(path, timeoutMs = 8000, retry = true) {
   return res.json();
 }
 
-export async function searchProducts(query, { lang = 'de', pageSize = 25 } = {}) {
+export async function searchProducts(query) {
   const params = new URLSearchParams({
     search_terms: query,
     search_simple: '1',
     action: 'process',
     json: '1',
-    page_size: String(pageSize),
-    lc: lang,
+    page_size: '25',
+    lc: 'de',
     fields: FIELDS,
   });
   const data = await offFetch(`/cgi/search.pl?${params}`);

@@ -67,7 +67,7 @@ export default function App() {
 
   return (
     <main className="app" key={user.id}>
-      {tab === 'today' && <Today aiEnabled={session.aiEnabled} user={user} />}
+      {tab === 'today' && <Today aiEnabled={session.aiEnabled} />}
       {tab === 'progress' && (
         <>
           <div className="tabs sub-tabs">

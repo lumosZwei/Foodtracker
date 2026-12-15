@@ -77,10 +77,10 @@ export function mascotSvg(mood = 'happy') {
 }
 
 /** Logo: angebissener Kreis auf orangem Grund. Bewusst schlicht. */
-export function iconSvg({ rounded = true } = {}) {
+export function iconSvg() {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Bissen">
     <defs><mask id="bite"><rect width="512" height="512" fill="#fff"/><circle cx="411" cy="204" r="36" fill="#000"/><circle cx="378" cy="140" r="36" fill="#000"/><circle cx="318" cy="100" r="36" fill="#000"/></mask></defs>
-    <rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="#ef6a3a"/>
+    <rect width="512" height="512" rx="112" fill="#ef6a3a"/>
     <circle cx="256" cy="256" r="150" fill="#fff8ee" mask="url(#bite)"/>
   </svg>`;
 }

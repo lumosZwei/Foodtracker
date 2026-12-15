@@ -97,6 +97,8 @@ test('ungültige Einträge werden abgelehnt', async () => {
   assert.equal(r.status, 400);
   const r2 = await req('/api/entries', { method: 'POST', body: { date: '2026-12-10', meal: 'lunch', name: 'x', kcal: -5 } });
   assert.equal(r2.status, 400);
+  const r3 = await req('/api/entries', { method: 'POST', body: undefined, headers: {} });
+  assert.equal(r3.status, 400); // kaputtes/fehlendes JSON ist ein Eingabefehler, kein Serverfehler
 });
 
 test('Profil speichern und Makro-Validierung', async () => {
@@ -115,6 +117,10 @@ test('Gewicht aktualisiert das Profilgewicht', async () => {
   await req('/api/weights', { method: 'POST', body: { date: '2026-12-10', kg: 88.4 } });
   const { profile } = await (await req('/api/profile')).json();
   assert.equal(profile.weightKg, 88.4);
+  // Neuestes Gewicht gelöscht: das davor gilt wieder
+  await req('/api/weights', { method: 'POST', body: { date: '2026-12-11', kg: 95 } });
+  await req('/api/weights/2026-12-11', { method: 'DELETE' });
+  assert.equal((await (await req('/api/profile')).json()).profile.weightKg, 88.4);
 });
 
 test('Barcode und Suche', async () => {
