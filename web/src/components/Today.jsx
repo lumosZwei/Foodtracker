@@ -209,7 +209,7 @@ export default function Today({ aiEnabled }) {
             <section key={m.id} className="card meal empty">
               <div className="meal-head">
                 <h2>
-                  <span aria-hidden>{m.icon}</span> {m.label} <span className="muted small">· noch leer</span>
+                  {m.label} <span className="muted small">· noch leer</span>
                 </h2>
                 {menu}
                 {add}
@@ -220,7 +220,7 @@ export default function Today({ aiEnabled }) {
           <section key={m.id} className="card meal">
             <div className="meal-head">
               <h2>
-                <span aria-hidden>{m.icon}</span> {m.label}
+                {m.label}
               </h2>
               <span className="muted">{fmt(kcal)} kcal</span>
               {menu}

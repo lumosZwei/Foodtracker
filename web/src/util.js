@@ -1,8 +1,8 @@
 export const MEALS = [
-  { id: 'breakfast', label: 'Frühstück', icon: '☀️' },
-  { id: 'lunch', label: 'Mittagessen', icon: '🍲' },
-  { id: 'dinner', label: 'Abendessen', icon: '🌙' },
-  { id: 'snack', label: 'Snacks', icon: '🍎' },
+  { id: 'breakfast', label: 'Frühstück' },
+  { id: 'lunch', label: 'Mittagessen' },
+  { id: 'dinner', label: 'Abendessen' },
+  { id: 'snack', label: 'Snacks' },
 ];
 
 export const mealLabel = (id) => MEALS.find((m) => m.id === id)?.label ?? id;
