@@ -40,13 +40,15 @@ export async function verifyPassword(password, stored) {
   return false;
 }
 
-async function sha256(s) {
+export async function sha256(s) {
   const digest = await crypto.subtle.digest('SHA-256', enc.encode(s));
   return [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
+export const randomToken = () => base64url(randomBytes(32));
+
 export async function createSession(db, userId) {
-  const token = base64url(randomBytes(32));
+  const token = randomToken();
   await db.run(
     `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, datetime('now', ?))`,
     await sha256(token),

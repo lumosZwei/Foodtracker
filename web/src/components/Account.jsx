@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import Reminder from './Reminder.jsx';
+import HealthSync from './HealthSync.jsx';
 
 function NameForm({ user, onUser }) {
   const [name, setName] = useState(user.displayName);
@@ -227,6 +228,7 @@ export default function Account({ user, onUser, onLogout }) {
           <PasswordForm />
         </details>
         <Reminder />
+        <HealthSync />
         <a className="secondary wide button" href="/api/export">
           Meine Daten exportieren (JSON)
         </a>

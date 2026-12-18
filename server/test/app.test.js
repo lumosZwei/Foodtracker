@@ -471,3 +471,42 @@ test('KI-Tageslimit und Begrenzung großer Eintragslisten', async () => {
   const many = Array.from({ length: 101 }, () => ({ date: '2026-12-01', meal: 'lunch', name: 'x', kcal: 1 }));
   assert.equal((await req('/api/entries', { method: 'POST', body: many })).status, 400);
 });
+
+test('Apple Health: Schlüssel, Übertragung per Kurzbefehl, Anzeige im Tagebuch', async () => {
+  const { app, req } = setup();
+  const send = (body, key) =>
+    app.request('/api/health/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await send({ steps: 1 }, 'bh_falsch')).status, 401);
+  assert.equal((await (await req('/api/health/key')).json()).exists, false);
+  const { key } = await (await req('/api/health/key', { method: 'POST' })).json();
+  assert.match(key, /^bh_/);
+
+  await req('/api/gym/activities', { method: 'POST', body: { date: '2026-12-18', type: 'running', minutes: 30, kcal: 300 } });
+  const ok = await send({ date: '2026-12-18', steps: '8.123', activeKcal: '412,5 kcal', weightKg: 81.24 }, key);
+  assert.equal(ok.status, 200);
+  assert.match(await ok.text(), /8123 Schritte, 413 kcal, 81.2 kg/);
+  // Schlüssel auch im Body, fehlende Werte überschreiben nichts
+  assert.equal((await send({ key, date: '2026-12-18', weightKg: 81 })).status, 200);
+
+  const day = await (await req('/api/day/2026-12-18')).json();
+  assert.equal(day.steps, 8123);
+  assert.equal(day.burned, 413); // größer als die 300 vom Laufen, nicht addiert
+  assert.deepEqual(await (await req('/api/weights')).json(), [{ date: '2026-12-18', kg: 81 }]);
+  await req('/api/entries', { method: 'POST', body: { date: '2026-12-18', meal: 'lunch', name: 'Nudeln', kcal: 600 } });
+  const hist = await (await req('/api/history?days=3650')).json();
+  assert.equal(hist.find((d) => d.date === '2026-12-18').burned, 413); // Verlauf rechnet wie das Tagebuch
+  assert.equal((await send({ date: '2026-12-19', steps: ['4000', 3000] }, key)).status, 200); // Proben ohne Summe
+
+  assert.equal((await send({ date: 'heute', steps: 1 }, key)).status, 400);
+  assert.equal((await send({ date: '2026-12-18' }, key)).status, 400);
+  assert.equal((await send({ date: '2026-12-18', steps: 9000, weightKg: 0 }, key)).status, 200); // nicht gewogen
+
+  // Neuer Schlüssel macht den alten ungültig
+  const { key: key2 } = await (await req('/api/health/key', { method: 'POST' })).json();
+  assert.equal((await send({ steps: 1 }, key)).status, 401);
+  assert.equal((await send({ steps: 1 }, key2)).status, 200);
+});
