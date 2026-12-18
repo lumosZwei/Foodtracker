@@ -7,6 +7,7 @@ import { searchProducts, getProduct, saveProduct } from './off.js';
 import { parseMealText, parseLabel, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
 import { gymDay, gymRoutes } from './gym.js';
+import { healthDay, healthKeyRoutes, healthSyncRoute } from './health.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -213,6 +214,9 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     return c.json({ ok: true });
   });
 
+  // Apple Health per Kurzbefehl: meldet sich mit dem Health-Schlüssel statt mit dem Cookie an
+  healthSyncRoute(app, db, (id) => syncProfileWeight(id));
+
   // Ab hier nur mit Anmeldung
   app.use('/api/*', async (c, next) => {
     if (!c.get('user')) return c.json({ error: 'Nicht angemeldet' }, 401);
@@ -343,8 +347,11 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const { profile } = userProfile(await freshUser(uid(c)));
     const streak = await computeStreak(db, uid(c), date);
     const water = (await db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date))?.ml ?? 0;
-    const { burned, trained } = await gymDay(db, uid(c), date);
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, water, burned, trained });
+    const { burned: gymKcal, trained } = await gymDay(db, uid(c), date);
+    const health = await healthDay(db, uid(c), date);
+    // Apple zählt eingetragenes Training in den aktiven kcal schon mit: das Größere nehmen, nicht addieren
+    const burned = Math.max(gymKcal, health?.active_kcal ?? 0);
+    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, water, burned, trained, steps: health?.steps ?? null });
   });
 
   // --- Wasser ---
@@ -668,6 +675,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       activities: await db.all('SELECT date, type, minutes, kcal FROM activities WHERE user_id = ? ORDER BY date, id', user.id),
       water: await db.all('SELECT date, ml FROM water WHERE user_id = ? ORDER BY date', user.id),
       favorites: await db.all('SELECT name, items FROM favorites WHERE user_id = ? ORDER BY id', user.id),
+      health: await db.all('SELECT date, steps, active_kcal FROM health WHERE user_id = ? ORDER BY date', user.id),
     });
   });
 
@@ -693,6 +701,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   });
 
   gymRoutes(app, db, uid);
+  healthKeyRoutes(app, db, uid);
 
   return app;
 }

@@ -139,8 +139,14 @@ export default function Today({ aiEnabled }) {
             </div>
             {day.burned > 0 && (
               <div className="kcal-line small">
-                <span className="muted">davon Training</span>
+                <span className="muted">davon Bewegung</span>
                 <span>🔥 +{fmt(day.burned)}</span>
+              </div>
+            )}
+            {day.steps != null && (
+              <div className="kcal-line small">
+                <span className="muted">Schritte</span>
+                <span>👟 {fmt(day.steps)}</span>
               </div>
             )}
             <div className="macros">

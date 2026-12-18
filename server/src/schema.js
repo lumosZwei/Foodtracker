@@ -1,6 +1,7 @@
 // Gemeinsames Schema und Helfer für node:sqlite (lokal und Tests) und D1 (Cloudflare). Keine Node-Importe hier.
 
 import { GYM_TABLES } from './gym.js';
+import { HEALTH_TABLES } from './health.js';
 
 export const TABLES = `
     CREATE TABLE IF NOT EXISTS settings (
@@ -109,7 +110,7 @@ export const INDEXES = `
       kg REAL NOT NULL,
       PRIMARY KEY (user_id, date)
     );
-${GYM_TABLES}`;
+${GYM_TABLES}${HEALTH_TABLES}`;
 
 /** Zerlegt das Schema in einzelne Anweisungen (für D1, das kein Multi-Statement-exec mit Kommentaren mag). */
 function statements(sql) {
