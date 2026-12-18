@@ -57,7 +57,7 @@ async function askDeepSeek(env, system, userContent, image) {
   const apiKey = env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiError('Kein DEEPSEEK_API_KEY in der .env hinterlegt.', 503);
   const base = (env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
-  const model = image ? env.DEEPSEEK_VISION_MODEL || 'deepseek-flash' : env.DEEPSEEK_MODEL || 'deepseek-chat';
+  const model = image ? env.DEEPSEEK_VISION_MODEL || 'deepseek-flash' : env.DEEPSEEK_MODEL || 'deepseek-flash';
 
   let res;
   try {

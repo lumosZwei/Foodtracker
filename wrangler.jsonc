@@ -23,13 +23,13 @@
   // Cron: montags Backup, stündlich Erinnerungen (server/src/push.js)
   "triggers": { "crons": ["17 3 * * 1", "0 * * * *"] },
   "vars": {
-    "DEEPSEEK_MODEL": "deepseek-chat",
+    "DEEPSEEK_MODEL": "deepseek-flash",
     "DEEPSEEK_BASE_URL": "https://api.deepseek.com"
   },
   // Vorschau-Builds für Pull Requests nutzen eine eigene, leere Datenbank
   "previews": {
     "vars": {
-      "DEEPSEEK_MODEL": "deepseek-chat",
+      "DEEPSEEK_MODEL": "deepseek-flash",
       "DEEPSEEK_BASE_URL": "https://api.deepseek.com"
     },
     "d1_databases": [
