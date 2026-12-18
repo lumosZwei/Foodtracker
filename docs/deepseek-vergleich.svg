@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="392" viewBox="0 0 760 392" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-label="Vergleich deepseek-flash und deepseek-v4-pro: Flash 10 von 10 Antworten, 2,5 s, 9 % Abweichung, 0,66 $ pro 1000 Einträge; Pro 5 von 10, 14,9 s, 7 %, 4,39 $">
+<rect width="760" height="392" rx="12" fill="#ffffff"/>
+<text x="28" y="40" font-size="19" font-weight="600" fill="#191919">DeepSeek Flash und Pro im Vergleich</text>
+<text x="28" y="62" font-size="13" fill="#666666">10 typische Texteingaben pro Modell, gleicher Prompt wie in der App, 18.12.2026</text>
+<text x="28" y="96" font-size="14" font-weight="600" fill="#191919">Gültige Antworten</text>
+<text x="28" y="114" font-size="12" fill="#666666">von 10, mehr ist besser</text>
+<line x1="86" y1="126" x2="86" y2="202" stroke="#e6e6e6" stroke-width="1"/>
+<text x="76" y="148" font-size="13" text-anchor="end" fill="#191919">Flash</text>
+<path d="M86,132 h159.68 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-159.68 z" fill="#257de0"/>
+<text x="257.68" y="148" font-size="13" font-weight="600" fill="#191919">10 von 10</text>
+<text x="76" y="184" font-size="13" text-anchor="end" fill="#191919">Pro</text>
+<path d="M86,168 h77.84 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-77.84 z" fill="#f47230"/>
+<text x="175.84" y="184" font-size="13" font-weight="600" fill="#191919">5 von 10</text>
+<text x="400" y="96" font-size="14" font-weight="600" fill="#191919">Ø Antwortzeit</text>
+<text x="400" y="114" font-size="12" fill="#666666">Sekunden, weniger ist besser</text>
+<line x1="458" y1="126" x2="458" y2="202" stroke="#e6e6e6" stroke-width="1"/>
+<text x="448" y="148" font-size="13" text-anchor="end" fill="#191919">Flash</text>
+<path d="M458,132 h21.575000000000003 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-21.575000000000003 z" fill="#257de0"/>
+<text x="491.575" y="148" font-size="13" font-weight="600" fill="#191919">2,5 s</text>
+<text x="448" y="184" font-size="13" text-anchor="end" fill="#191919">Pro</text>
+<path d="M458,168 h148.42700000000002 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-148.42700000000002 z" fill="#f47230"/>
+<text x="618.427" y="184" font-size="13" font-weight="600" fill="#191919">14,9 s</text>
+<text x="28" y="242" font-size="14" font-weight="600" fill="#191919">Ø Abweichung bei den Kalorien</text>
+<text x="28" y="260" font-size="12" fill="#666666">Prozent, weniger ist besser</text>
+<line x1="86" y1="272" x2="86" y2="348" stroke="#e6e6e6" stroke-width="1"/>
+<text x="76" y="294" font-size="13" text-anchor="end" fill="#191919">Flash</text>
+<path d="M86,278 h143.312 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-143.312 z" fill="#257de0"/>
+<text x="241.312" y="294" font-size="13" font-weight="600" fill="#191919">9 %</text>
+<text x="76" y="330" font-size="13" text-anchor="end" fill="#191919">Pro</text>
+<path d="M86,314 h110.576 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-110.576 z" fill="#f47230"/>
+<text x="208.576" y="330" font-size="13" font-weight="600" fill="#191919">7 % (nur 5 Antworten)</text>
+<text x="400" y="242" font-size="14" font-weight="600" fill="#191919">Kosten für 1.000 Einträge</text>
+<text x="400" y="260" font-size="12" fill="#666666">US-Dollar, Hauptzeit, weniger ist besser</text>
+<line x1="458" y1="272" x2="458" y2="348" stroke="#e6e6e6" stroke-width="1"/>
+<text x="448" y="294" font-size="13" text-anchor="end" fill="#191919">Flash</text>
+<path d="M458,278 h17.60576 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-17.60576 z" fill="#257de0"/>
+<text x="487.60576" y="294" font-size="13" font-weight="600" fill="#191919">0,66 $</text>
+<text x="448" y="330" font-size="13" text-anchor="end" fill="#191919">Pro</text>
+<path d="M458,314 h139.71104 a4,4 0 0 1 4,4 v16 a4,4 0 0 1 -4,4 h-139.71104 z" fill="#f47230"/>
+<text x="609.71104" y="330" font-size="13" font-weight="600" fill="#191919">4,39 $</text>
+<text x="28" y="374" font-size="12" fill="#666666">Pro scheiterte 5 Mal, weil sein Denkmodus das Antwortlimit der App aufbraucht.</text>
+</svg>

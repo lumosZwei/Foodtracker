@@ -21,6 +21,7 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 - Barcode-Scanner über die Handykamera (EAN-13 und EAN-8), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly. Ein Code zählt erst nach drei gleichen Treffern mit gültiger Prüfziffer.
 - Kennt Open Food Facts einen Barcode nicht, fotografiert man die Nährwerttabelle. Die KI liest sie ab und die App merkt sich das Produkt unter dem Barcode.
 - KI-Eingabe per Text, Sprache oder Foto vom Teller. Die Vorschläge lassen sich vor dem Speichern bearbeiten.
+- Protein-Snack-Vorschläge im Tagebuch und beim Training
 - Training (unter *Verlauf*) mit Sätzen pro Übung, Rekorden, Verlauf pro Übung und Ausdauer-Aktivitäten. Verbrannte Kalorien schätzt die App über MET-Werte und rechnet sie dem Tagesziel gut.
 - "Morgen Training?": Kohlenhydrat-Empfehlung für den Vortag in drei Stufen (5, 7 oder 10 g pro kg Körpergewicht) mit Balken für das heute Gegessene
 - Verlauf mit Kalorien der letzten 7 Tage, Gewichtskurve und einem Wochenrückblick von Krümel
@@ -61,6 +62,10 @@ Kaum Abhängigkeiten. Der Server braucht nur Hono. Passwörter hasht die App mit
 Der API-Key für DeepSeek bleibt auf dem Server. Der Browser spricht nie direkt mit dem Sprachmodell. Die Antwort des Modells prüft `sanitizeItems` und schneidet sie zu, bevor sie zurück an die App geht, und jeder Nutzer hat ein Tageslimit für KI-Anfragen.
 
 DeepSeek statt eines teureren Modells, weil eine Mahlzeit aus Freitext zu schätzen keine große Aufgabe ist. Eine Eingabe braucht rund 1.000 Tokens und kostet weit unter 0,1 Cent.
+
+Die App nutzt `deepseek-flash` und nicht `deepseek-v4-pro`. In einem Test mit 10 typischen Eingaben war Pro nicht genauer, aber rund 6-mal langsamer und 6-mal teurer, und die Hälfte seiner Antworten war abgeschnitten. Fotos kann nur Flash lesen. Details und Rohdaten stehen in [docs/deepseek-vergleich.md](docs/deepseek-vergleich.md).
+
+<img src="docs/deepseek-vergleich.svg" width="640" alt="Vergleich: Flash 10 von 10 gültige Antworten in 2,5 s für 0,66 $ pro 1.000 Einträge, Pro 5 von 10 in 14,9 s für 4,39 $">
 
 Für den Betrieb im offenen Netz gibt es eine Login-Sperre nach 10 Fehlversuchen in 15 Minuten, höchstens 5 Registrierungen pro Stunde und IP, ein wöchentliches SQL-Backup in KV und einen GitHub-Workflow, der bei einem Ausfall ein Issue öffnet.
 
