@@ -7,7 +7,7 @@ import { searchProducts, getProduct, saveProduct } from './off.js';
 import { parseMealText, parseLabel, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
 import { gymDay, gymRoutes } from './gym.js';
-import { healthDay, healthKeyRoutes, healthSyncRoute } from './health.js';
+import { BURNED_SQL, healthDay, healthKeyRoutes, healthSyncRoute } from './health.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -463,7 +463,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const days = Math.min(Number(c.req.query('days')) || 30, 365);
     const rows = await db.all(
       `SELECT date, ROUND(SUM(kcal)) AS kcal, ROUND(SUM(protein),1) AS protein, ROUND(SUM(carbs),1) AS carbs, ROUND(SUM(fat),1) AS fat,
-         (SELECT COALESCE(SUM(kcal), 0) FROM activities a WHERE a.user_id = entries.user_id AND a.date = entries.date) AS burned
+         ${BURNED_SQL} AS burned
        FROM entries WHERE user_id = ? AND date >= date('now', ?) GROUP BY date ORDER BY date`,
       uid(c),
       `-${days} days`
@@ -560,7 +560,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const ids = users.map((u) => u.id);
     const days = await db.all(
       `SELECT user_id, date, SUM(kcal) AS kcal, SUM(protein) AS protein,
-         (SELECT COALESCE(SUM(kcal), 0) FROM activities a WHERE a.user_id = entries.user_id AND a.date = entries.date) AS burned FROM entries
+         ${BURNED_SQL} AS burned FROM entries
        WHERE user_id IN (${ids.map(() => '?').join(',')}) AND date BETWEEN ? AND ? GROUP BY user_id, date`,
       ...ids,
       from,

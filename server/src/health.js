@@ -25,7 +25,7 @@ const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 /** Zahl aus dem Kurzbefehl: echte Zahl oder Text wie "8.123", "412,5 kcal" (deutsches iPhone) */
 export function healthNumber(v) {
   if (v === null || v === undefined || v === '') return null;
-  if (Array.isArray(v)) v = v[0]; // mehrere Proben: der Kurzbefehl soll vorher summieren
+  if (Array.isArray(v)) return v.reduce((n, x) => n + (healthNumber(x) ?? 0), 0); // mehrere Proben ohne Summe
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   let s = String(v).replace(/[^\d.,-]/g, '');
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, ''); // Tausenderpunkte
@@ -33,6 +33,11 @@ export function healthNumber(v) {
   const n = parseFloat(s);
   return Number.isFinite(n) ? n : null;
 }
+
+/** Verbrannte kcal je Zeile von `entries` für Verlauf und Rangliste, nach derselben Regel wie im Tagebuch */
+export const BURNED_SQL = `MAX(
+  (SELECT COALESCE(SUM(kcal), 0) FROM activities a WHERE a.user_id = entries.user_id AND a.date = entries.date),
+  COALESCE((SELECT active_kcal FROM health h WHERE h.user_id = entries.user_id AND h.date = entries.date), 0))`;
 
 /** Health-Werte eines Tages für das Tagebuch */
 export const healthDay = (db, userId, date) => db.get('SELECT steps, active_kcal FROM health WHERE user_id = ? AND date = ?', userId, date);
@@ -86,9 +91,9 @@ export function healthSyncRoute(app, db, onWeight) {
 
 export function healthKeyRoutes(app, db, uid) {
   app.get('/api/health/key', async (c) => {
-    const row = await db.get('SELECT created_at FROM health_keys WHERE user_id = ?', uid(c));
+    const row = await db.get('SELECT 1 FROM health_keys WHERE user_id = ?', uid(c));
     const last = await db.get('SELECT MAX(updated_at) AS t FROM health WHERE user_id = ?', uid(c));
-    return c.json({ exists: !!row, createdAt: row?.created_at ?? null, lastSync: last?.t ?? null });
+    return c.json({ exists: !!row, lastSync: last?.t ?? null });
   });
 
   // Neuer Schlüssel ersetzt den alten. Er wird nur gehasht gespeichert und deshalb nur jetzt einmal angezeigt.
@@ -101,10 +106,5 @@ export function healthKeyRoutes(app, db, uid) {
       await sha256(key)
     );
     return c.json({ key }, 201);
-  });
-
-  app.delete('/api/health/key', async (c) => {
-    await db.run('DELETE FROM health_keys WHERE user_id = ?', uid(c));
-    return c.body(null, 204);
   });
 }

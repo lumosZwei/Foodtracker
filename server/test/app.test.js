@@ -496,6 +496,10 @@ test('Apple Health: Schlüssel, Übertragung per Kurzbefehl, Anzeige im Tagebuch
   assert.equal(day.steps, 8123);
   assert.equal(day.burned, 413); // größer als die 300 vom Laufen, nicht addiert
   assert.deepEqual(await (await req('/api/weights')).json(), [{ date: '2026-12-18', kg: 81 }]);
+  await req('/api/entries', { method: 'POST', body: { date: '2026-12-18', meal: 'lunch', name: 'Nudeln', kcal: 600 } });
+  const hist = await (await req('/api/history?days=3650')).json();
+  assert.equal(hist.find((d) => d.date === '2026-12-18').burned, 413); // Verlauf rechnet wie das Tagebuch
+  assert.equal((await send({ date: '2026-12-19', steps: ['4000', 3000] }, key)).status, 200); // Proben ohne Summe
 
   assert.equal((await send({ date: 'heute', steps: 1 }, key)).status, 400);
   assert.equal((await send({ date: '2026-12-18' }, key)).status, 400);
