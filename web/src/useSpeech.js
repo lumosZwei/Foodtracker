@@ -8,6 +8,8 @@ export const speechSupported = !!Recognition;
 
 // Nach so viel Stille wird die Aufnahme automatisch beendet
 const SILENCE_MS = 2200;
+// Bis zum ersten erkannten Wort warten wir länger: Chrome liefert das erste Ergebnis oft erst nach 1–3 s
+const FIRST_WORD_MS = 8000;
 // Spätestens nach dieser Zeit ist Schluss
 const MAX_MS = 30000;
 
@@ -87,16 +89,16 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
     setTranscript('');
     setError(null);
 
-    const armSilence = () => {
+    const armSilence = (ms = SILENCE_MS) => {
       clearTimeout(timers.current.silence);
-      timers.current.silence = setTimeout(() => rec.stop(), SILENCE_MS);
+      timers.current.silence = setTimeout(() => rec.stop(), ms);
     };
 
     let startedAt = 0;
     let lastError = null;
     rec.onstart = () => {
       startedAt = Date.now();
-      armSilence();
+      armSilence(FIRST_WORD_MS);
       timers.current.max = setTimeout(() => rec.stop(), MAX_MS);
     };
     rec.onresult = (e) => {
@@ -114,9 +116,10 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
       setError(ERRORS[e.error] || `Spracherkennung fehlgeschlagen (${e.error}).`);
     };
     rec.onend = () => {
+      // Abgebrochene Aufnahme (z. B. doppelt gemountet im StrictMode) darf die laufende nicht stoppen
+      if (recRef.current !== rec) return;
       clearTimers();
       setListening(false);
-      if (recRef.current !== rec) return; // abgebrochen
       recRef.current = null;
       const text = textRef.current.trim();
       if (text) onFinalRef.current?.(text);
