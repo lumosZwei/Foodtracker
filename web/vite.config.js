@@ -11,7 +11,7 @@ export default defineConfig({
       manifest: {
         name: 'Bissen – Kalorien-Tracker',
         short_name: 'Bissen',
-        description: 'Kalorien-, Makro- und Trainings-Tracker',
+        description: 'Kalorien- und Makro-Tracker',
         lang: 'de',
         start_url: '/',
         display: 'standalone',

@@ -128,7 +128,7 @@ export default function Today({ aiEnabled }) {
     }
   }
 
-  // verbrannte Trainingskalorien kommen auf das Tagesziel drauf
+  // aktive Kalorien aus Apple Health kommen auf das Tagesziel drauf
   const t = day?.targets && { ...day.targets, kcal: day.targets.kcal + (day.burned || 0) };
   const totals = day?.totals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const remaining = t ? t.kcal - totals.kcal : 0;
@@ -190,7 +190,7 @@ export default function Today({ aiEnabled }) {
         )}
 
         {day && t && (() => {
-          const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate(), trained: day.trained });
+          const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate() });
           // Krümel meldet sich nur, wenn er etwas Neues zu sagen hat
           const id = `${date}|${msg.text}`;
           if (seen === id) return null;
@@ -207,7 +207,7 @@ export default function Today({ aiEnabled }) {
               {day.streak >= 2 && date === isoDate() && (
                 <span className="bubble-extra">{day.streak} Tage in Folge! Mein Vorrat wächst.</span>
               )}
-              {totals.protein < t.protein * 0.9 && (day.trained || totals.kcal > t.kcal * 0.3) && (
+              {totals.protein < t.protein * 0.9 && totals.kcal > t.kcal * 0.3 && (
                 <button className="link bubble-extra" onClick={() => setSnacks(true)}>
                   Protein-Snack-Ideen aus dem Supermarkt
                 </button>

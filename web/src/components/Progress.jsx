@@ -6,11 +6,11 @@ import { MascotSays } from './Mascot.jsx';
 import { weeklyReview } from '../review.js';
 import Friends from './Friends.jsx';
 
-export function LineChart({ points, height = 160, label = 'Gewichtsverlauf', emptyText = 'Trag mindestens zwei Gewichte ein, dann male ich dir hier eine Kurve.' }) {
+function LineChart({ points, height = 160 }) {
   if (points.length < 2)
     return (
       <MascotSays mood="normal" size={60} bounce={false}>
-        {emptyText}
+        Trag mindestens zwei Gewichte ein, dann male ich dir hier eine Kurve.
       </MascotSays>
     );
   const w = 320;
@@ -24,7 +24,7 @@ export function LineChart({ points, height = 160, label = 'Gewichtsverlauf', emp
   const y = (v) => height - pad - ((v - min) / (max - min)) * (height - pad * 2);
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${w} ${height}`} className="chart" role="img" aria-label={label}>
+    <svg viewBox={`0 0 ${w} ${height}`} className="chart" role="img" aria-label="Gewichtsverlauf">
       <text x={4} y={y(max) + 4} className="axis">{max}</text>
       <text x={4} y={y(min) + 4} className="axis">{min}</text>
       <line x1={pad} x2={w - pad} y1={y(max)} y2={y(max)} className="grid" />
