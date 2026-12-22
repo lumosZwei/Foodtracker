@@ -4,7 +4,7 @@ import { openDb } from '../src/db.js';
 import { dumpSql, weeklyJob } from '../src/backup.js';
 import { createApp } from '../src/app.js';
 import { computeTargets } from '../src/nutrition.js';
-import { normalizeProduct, getProduct } from '../src/off.js';
+import { normalizeProduct, getProduct, matchProduct } from '../src/off.js';
 import { parseMealText, sanitizeItems, sanitizeLabel } from '../src/ai.js';
 import { validGtin } from '../../web/src/gtin.js';
 import { rescale } from '../../web/src/util.js';
@@ -482,4 +482,63 @@ test('KI-Menge ändern: Löschen und Neutippen verfälscht die Nährwerte nicht'
   for (const v of ['6', '', '1', '12', '120']) it = rescale(it, v);
   assert.deepEqual([it.amount_g, it.kcal, it.protein, it.carbs, it.fat], ['120', 300, 12, 52, 4]);
   assert.equal(rescale(it, '').kcal, 150);
+});
+
+const reply = (content, finish_reason = 'stop') => Response.json({ choices: [{ message: { content }, finish_reason }] });
+
+test('KI: abgeschnittene Antwort und Überlastung werden einmal wiederholt, Denkmodus ist aus', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const good = () => reply('{"items":[{"name":"Brot","amount_g":50,"kcal":110}]}');
+  for (const bad of [() => reply('{"items":[{"na', 'length'), () => reply('null'), () => new Response('', { status: 429 })]) {
+    const queue = [bad, good];
+    const f = t.mock.method(globalThis, 'fetch', async () => queue.shift()());
+    assert.equal((await parseMealText('Brot', { DEEPSEEK_API_KEY: 'x' })).items[0].kcal, 110);
+    assert.equal(f.mock.callCount(), 2);
+    assert.deepEqual(JSON.parse(f.mock.calls[0].arguments[1].body).thinking, { type: 'disabled' });
+    f.mock.restore();
+  }
+  // leeres Guthaben: Wiederholen hilft nicht
+  const f = t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 402 }));
+  await assert.rejects(parseMealText('Brot', { DEEPSEEK_API_KEY: 'x' }), /Guthaben/);
+  assert.equal(f.mock.callCount(), 1);
+});
+
+test('Markenprodukt: richtige Sorte finden, sonst Schätzung behalten', () => {
+  const p = (brand, name, kcal_100) => ({ brand, name, kcal_100, protein_100: 10, carbs_100: 4, fat_100: 0.2, barcode: name });
+  const products = [p('Coca-Cola', 'Coca-Cola Zero Sugar', 0), p('Coca-Cola', 'Coca-Cola Vanilla', 43), p('Coca-Cola', 'Coca-Cola', 42), p('Pepsi', 'Cola', 42)];
+  const cola = { name: 'Cola', brand: 'Coca-Cola', amount_g: 500, kcal: 200 };
+  const hit = matchProduct(cola, products);
+  assert.deepEqual([hit.name, hit.kcal, hit.protein, hit.source], ['Coca-Cola', 210, 50, 'off']);
+  assert.equal(matchProduct({ ...cola, name: 'Cola Zero', kcal: 2 }, products).name, 'Coca-Cola Zero Sugar');
+  for (const item of [{ ...cola, brand: 'Afri' }, { ...cola, brand: null }, { ...cola, amount_g: null }, { ...cola, name: 'Schokolade Nuss Riegel' }]) {
+    assert.equal(matchProduct(item, products), item);
+  }
+});
+
+test('KI-Endpunkt schlägt Marken nach und übersteht einen Ausfall der Datenbank', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { db } = base();
+  const asked = [];
+  const app = createApp({
+    db,
+    env: {},
+    fetchProducts: async (q) => {
+      asked.push(q);
+      if (q.includes('kaputt')) throw new Error('OFF 503');
+      return [{ name: 'Skyr Natur', brand: 'Ehrmann', kcal_100: 62, protein_100: 11, carbs_100: 4, fat_100: 0.2, barcode: '1' }];
+    },
+    parseMeal: async () => ({
+      items: [
+        { name: 'Skyr', brand: 'Ehrmann', amount_g: 200, kcal: 130 },
+        { name: 'Riegel', brand: 'Kaputt', amount_g: 50, kcal: 200 },
+        { name: 'Apfel', brand: null, amount_g: 150, kcal: 80 },
+      ],
+      meal: null,
+    }),
+  });
+  const req = client(app);
+  await req('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
+  const r = await (await req('/api/ai/parse', { method: 'POST', body: { text: 'egal' } })).json();
+  assert.deepEqual(r.items.map((i) => i.kcal), [124, 200, 80]);
+  assert.deepEqual(asked, ['ehrmann skyr', 'kaputt riegel']);
 });

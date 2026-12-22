@@ -9,17 +9,19 @@ Zerlege die Beschreibung in einzelne Lebensmittel und schätze für jedes realis
 Regeln:
 - Nutze übliche Portionsgrößen in Deutschland, wenn keine Menge genannt ist (z. B. Brötchen 60 g, Scheibe Brot 50 g, EL Öl 10 g, Tasse Kaffee 200 ml).
 - Markenprodukte: verwende typische Werte dieser Marke, falls bekannt.
+- brand: die Marke, wenn der Nutzer sie nennt, sie auf dem Foto lesbar ist oder das Produkt selbst eine Marke ist (z. B. Snickers), sonst null. name ist dann die genaue Sorte, z. B. "Skyr Vanille" oder "Cola Zero".
 - amount_g ist die verzehrte Menge in Gramm (bei Getränken ml ≈ g).
 - kcal, protein, carbs, fat sind die Werte für die GESAMTE verzehrte Menge, nicht pro 100 g.
 - confidence: "high", "medium" oder "low", je nachdem wie sicher die Schätzung ist.
 - meal: "breakfast", "lunch", "dinner" oder "snack", nur wenn es aus dem Text eindeutig hervorgeht, sonst null.
 - Antworte ausschließlich mit JSON in genau diesem Format:
-{"items":[{"name":"Vollkornbrötchen","amount_g":60,"kcal":150,"protein":6,"carbs":26,"fat":2,"confidence":"medium"}],"meal":null,"note":"optionaler kurzer Hinweis"}`;
+{"items":[{"name":"Vollkornbrötchen","brand":null,"amount_g":60,"kcal":150,"protein":6,"carbs":26,"fat":2,"confidence":"medium"}],"meal":null,"note":"optionaler kurzer Hinweis"}`;
 
 export class AiError extends Error {
-  constructor(message, status = 502) {
+  constructor(message, status = 502, retry = false) {
     super(message);
     this.status = status;
+    this.retry = retry;
   }
 }
 
@@ -30,6 +32,7 @@ export function sanitizeItems(raw) {
     .slice(0, 20)
     .map((i) => ({
       name: i.name.trim().slice(0, 120),
+      brand: typeof i.brand === 'string' && i.brand.trim() ? i.brand.trim().slice(0, 60) : null,
       amount_g: i.amount_g != null ? Math.max(0, r1(i.amount_g)) : null,
       kcal: Math.max(0, Math.round(Number(i.kcal) || 0)),
       protein: Math.max(0, r1(i.protein)),
@@ -52,8 +55,19 @@ export function checkImage(image) {
   return image;
 }
 
+/** Wie askOnce, versucht es bei vorübergehenden Fehlern (Netz, Zeitlimit, 429, 5xx, kaputtes JSON) einmal erneut. */
+async function askDeepSeek(...args) {
+  try {
+    return await askOnce(...args);
+  } catch (err) {
+    if (!err.retry) throw err;
+    await new Promise((r) => setTimeout(r, 800));
+    return askOnce(...args);
+  }
+}
+
 /** Schickt eine Anfrage an DeepSeek und gibt die JSON-Antwort zurück. image: data:-URL oder null */
-async function askDeepSeek(env, system, userContent, image) {
+async function askOnce(env, system, userContent, image) {
   const apiKey = env.DEEPSEEK_API_KEY;
   if (!apiKey) throw new AiError('Kein DEEPSEEK_API_KEY in der .env hinterlegt.', 503);
   const base = (env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').replace(/\/$/, '');
@@ -66,6 +80,7 @@ async function askDeepSeek(env, system, userContent, image) {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model,
+        thinking: { type: 'disabled' }, // sonst an: verbraucht max_tokens und ignoriert temperature
         temperature: 0.2,
         max_tokens: 3000, // 1200 schnitt lange Mahlzeiten ab; bezahlt wird nur, was wirklich kommt
         // shortcut: json_object ist für Bildanfragen nicht dokumentiert, daher dort weggelassen und Codeblöcke unten abgestreift
@@ -75,26 +90,31 @@ async function askDeepSeek(env, system, userContent, image) {
           { role: 'user', content: userContent },
         ],
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(25000),
     });
   } catch (err) {
     console.error('DeepSeek nicht erreichbar:', err.message);
-    throw new AiError(err.name === 'TimeoutError' ? 'Die KI braucht gerade zu lange. Versuch es gleich noch mal.' : 'Die KI ist gerade nicht erreichbar. Versuch es gleich noch mal.');
+    throw new AiError(err.name === 'TimeoutError' ? 'Die KI braucht gerade zu lange. Versuch es gleich noch mal.' : 'Die KI ist gerade nicht erreichbar. Versuch es gleich noch mal.', 502, true);
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     console.error(`DeepSeek-Fehler ${res.status} (${model}):`, detail.slice(0, 500));
     // Details nur ins Log: die Antwort kann Teile des API-Keys enthalten
     const msg = { 401: 'Der DeepSeek-Key ist ungültig.', 402: 'Das DeepSeek-Guthaben ist aufgebraucht.', 429: 'Die KI ist gerade überlastet. Versuch es gleich noch mal.' }[res.status];
-    throw new AiError(msg || `Die KI meldet einen Fehler (${res.status}). Versuch es gleich noch mal.`, res.status === 401 ? 503 : 502);
+    throw new AiError(msg || `Die KI meldet einen Fehler (${res.status}). Versuch es gleich noch mal.`, res.status === 401 ? 503 : 502, res.status === 429 || res.status >= 500);
   }
-  const data = await res.json();
-  const content = (data.choices?.[0]?.message?.content || '').replace(/^\s*```(?:json)?|```\s*$/g, '');
+  let content = '';
+  let finish = null;
   try {
-    return { parsed: JSON.parse(content), usage: data.usage ?? null };
-  } catch {
-    console.error('DeepSeek ohne gültiges JSON:', content.slice(0, 300));
-    throw new AiError('Die KI-Antwort war unvollständig. Versuch es noch mal oder beschreib weniger auf einmal.');
+    const data = await res.json(); // wirft auch, wenn die Verbindung mitten in der Antwort abreißt
+    finish = data.choices?.[0]?.finish_reason;
+    content = (data.choices?.[0]?.message?.content || '').replace(/^\s*```(?:json)?|```\s*$/g, '');
+    const parsed = JSON.parse(content);
+    if (!parsed || typeof parsed !== 'object') throw new Error('kein JSON-Objekt');
+    return { parsed, usage: data.usage ?? null };
+  } catch (err) {
+    console.error(`DeepSeek ohne gültiges JSON (${finish}, ${err.message}):`, content.slice(0, 300));
+    throw new AiError('Die KI-Antwort war unvollständig. Versuch es noch mal oder beschreib weniger auf einmal.', 502, true);
   }
 }
 

@@ -19,7 +19,7 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 - Ein Suchfeld zum Eintragen: Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel (was zur Mahlzeit passt, steht oben) und gespeicherte Lieblingsmahlzeiten. Suchergebnisse speichert der Server 7 Tage zwischen, damit das Limit von Open Food Facts reicht und bei einem Ausfall alte Treffer kommen.
 - Barcode-Scanner über die Handykamera (EAN-13 und EAN-8), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly. Ein Code zählt erst nach drei gleichen Treffern mit gültiger Prüfziffer.
 - Kennt Open Food Facts einen Barcode nicht, fotografiert man die Nährwerttabelle. Die KI liest sie ab und die App merkt sich das Produkt unter dem Barcode.
-- KI-Eingabe per Text, Sprache oder Foto vom Teller. Die Vorschläge lassen sich vor dem Speichern bearbeiten.
+- KI-Eingabe per Text, Sprache oder Foto vom Teller. Bei Markenprodukten nimmt die App die Nährwerte aus Open Food Facts, wenn sie dort einen passenden Treffer findet, sonst gilt die Schätzung der KI. Die Vorschläge lassen sich vor dem Speichern bearbeiten.
 - Protein-Snack-Vorschläge im Tagebuch
 - Verlauf mit Kalorien der letzten 7 Tage, Gewichtskurve und einem Wochenrückblick von Krümel
 - Freunde mit gemeinsamer Wochen-Rangliste

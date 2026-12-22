@@ -352,6 +352,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                   <span className="muted small">
                     E {fmt(it.protein)} · K {fmt(it.carbs)} · F {fmt(it.fat)}
                     {it.confidence === 'low' && ' · unsicher'}
+                    {it.source === 'off' && ` · ${[it.brand, 'Open Food Facts'].filter(Boolean).join(', ')}`}
                   </span>
                 </span>
                 <label className="ai-amount">
@@ -378,16 +379,18 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                   const per100 = (v) => (g ? Math.round((Number(v) / g) * 1000) / 10 : null);
                   return {
                     name: i.name,
+                    brand: i.brand,
+                    barcode: i.barcode,
                     amount_g: g,
                     kcal: Number(i.kcal) || 0,
                     protein: Number(i.protein) || 0,
                     carbs: Number(i.carbs) || 0,
                     fat: Number(i.fat) || 0,
-                    kcal_100: g ? Math.round((Number(i.kcal) / g) * 100) : null,
-                    protein_100: per100(i.protein),
-                    carbs_100: per100(i.carbs),
-                    fat_100: per100(i.fat),
-                    source: 'ai',
+                    kcal_100: i.kcal_100 ?? (g ? Math.round((Number(i.kcal) / g) * 100) : null),
+                    protein_100: i.protein_100 ?? per100(i.protein),
+                    carbs_100: i.carbs_100 ?? per100(i.carbs),
+                    fat_100: i.fat_100 ?? per100(i.fat),
+                    source: i.source ?? 'ai',
                   };
                 })
               )

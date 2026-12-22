@@ -3,7 +3,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { secureHeaders } from 'hono/secure-headers';
 import { getSetting, setSetting } from './schema.js';
 import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from './nutrition.js';
-import { searchProducts, getProduct, saveProduct } from './off.js';
+import { searchProducts, getProduct, matchProduct, saveProduct } from './off.js';
 import { parseMealText, parseLabel, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
 import {
@@ -24,6 +24,7 @@ import {
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOGIN_MAX = 10; // Fehlversuche pro 15 Minuten
+const OFF_WAIT_MS = 5000; // so lange darf das Nachschlagen die KI-Antwort höchstens aufhalten
 const AI_PER_DAY = 200; // KI-Anfragen pro Nutzer und Tag, schützt das DeepSeek-Guthaben
 const MAX_BATCH = 100;
 const BARCODE_RE = /^\d{6,14}$/;
@@ -117,6 +118,48 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   const freshUser = (id) => db.get('SELECT * FROM users WHERE id = ?', id);
   const aiLimitHit = async (c) => (await bump(db, `ai:${uid(c)}`, 86400)) > AI_PER_DAY;
   const AI_LIMIT_MSG = { error: 'Tageslimit für die KI erreicht. Morgen geht es weiter.' };
+
+  const searchKey = (q) => q.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 100);
+
+  /** Suche in Open Food Facts mit 7 Tagen Cache. Bei einem Ausfall kommen alte Treffer, ohne Cache wirft sie. */
+  async function searchFoods(q) {
+    const cached = await db.get('SELECT json, fetched_at > datetime(\'now\', \'-7 days\') AS fresh FROM searches WHERE q = ?', q);
+    if (cached?.fresh) return JSON.parse(cached.json);
+    try {
+      const products = await fetchProducts(q);
+      await db.run(
+        "INSERT INTO searches (q, json) VALUES (?, ?) ON CONFLICT(q) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')",
+        q,
+        JSON.stringify(products)
+      );
+      return products;
+    } catch (err) {
+      console.error(`Open Food Facts Suche "${q}":`, err.message);
+      if (cached) return JSON.parse(cached.json); // lieber alte Treffer als gar keine
+      throw err;
+    }
+  }
+
+  /** Markenprodukte aus der KI-Antwort in Open Food Facts nachschlagen. Klappt das nicht, bleibt die Schätzung. */
+  async function withProducts(result) {
+    let left = 4; // Open Food Facts erlaubt nur 10 Suchen pro Minute
+    const items = await Promise.all(
+      result.items.map(async (item) => {
+        if (!item.brand || left-- <= 0) return item;
+        const name = item.name.toLowerCase().includes(item.brand.toLowerCase()) ? item.name : `${item.brand} ${item.name}`;
+        let timer;
+        const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('Zeitlimit')), OFF_WAIT_MS)));
+        try {
+          return matchProduct(item, await Promise.race([searchFoods(searchKey(name)), timeout]));
+        } catch {
+          return item;
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
+    return { ...result, items };
+  }
 
   // Neuestes Gewicht ins Profil übernehmen, damit das Kalorienziel mitwandert (auch nach dem Löschen)
   async function syncProfileWeight(userId) {
@@ -588,21 +631,11 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
 
   // --- Lebensmittel (Open Food Facts) ---
   app.get('/api/foods/search', async (c) => {
-    const q = (c.req.query('q') || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 100);
+    const q = searchKey(c.req.query('q') || '');
     if (q.length < 3) return c.json([]);
-    const cached = await db.get('SELECT json, fetched_at > datetime(\'now\', \'-7 days\') AS fresh FROM searches WHERE q = ?', q);
-    if (cached?.fresh) return c.json(JSON.parse(cached.json));
     try {
-      const products = await fetchProducts(q);
-      await db.run(
-        "INSERT INTO searches (q, json) VALUES (?, ?) ON CONFLICT(q) DO UPDATE SET json = excluded.json, fetched_at = datetime('now')",
-        q,
-        JSON.stringify(products)
-      );
-      return c.json(products);
-    } catch (err) {
-      console.error(`Open Food Facts Suche "${q}":`, err.message);
-      if (cached) return c.json(JSON.parse(cached.json)); // lieber alte Treffer als gar keine
+      return c.json(await searchFoods(q));
+    } catch {
       return c.json({ error: 'Die Lebensmittel-Datenbank antwortet gerade nicht. Versuch es gleich noch mal oder nimm die KI-Eingabe.' }, 502);
     }
   });
@@ -637,14 +670,14 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const { text } = await c.req.json().catch(() => ({}));
     if (!text || !String(text).trim()) return c.json({ error: 'Text fehlt' }, 400);
     if (await aiLimitHit(c)) return c.json(AI_LIMIT_MSG, 429);
-    return c.json(await parseMeal(String(text), env));
+    return c.json(await withProducts(await parseMeal(String(text), env)));
   });
 
   app.post('/api/ai/photo', async (c) => {
     const { image, text = '' } = await c.req.json().catch(() => ({}));
     checkImage(image);
     if (await aiLimitHit(c)) return c.json(AI_LIMIT_MSG, 429);
-    return c.json(await parseMeal(String(text), env, image));
+    return c.json(await withProducts(await parseMeal(String(text), env, image)));
   });
 
   // --- Gewicht ---
