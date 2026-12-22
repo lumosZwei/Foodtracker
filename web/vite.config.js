@@ -15,8 +15,8 @@ export default defineConfig({
         lang: 'de',
         start_url: '/',
         display: 'standalone',
-        background_color: '#fff8ee',
-        theme_color: '#d9532b',
+        background_color: '#f4f4f3',
+        theme_color: '#f4f4f3',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -27,7 +27,7 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
         importScripts: ['push-sw.js'], // Erinnerungen
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm}', 'assets/nunito-latin-wght*.woff2'],
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm}', 'assets/figtree-latin-wght-normal*.woff2'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),

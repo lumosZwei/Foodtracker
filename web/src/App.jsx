@@ -6,12 +6,13 @@ import Gym from './components/Gym.jsx';
 import Profile from './components/Profile.jsx';
 import Account from './components/Account.jsx';
 import Login from './components/Login.jsx';
+import Icon from './components/Icon.jsx';
 import { MascotSays } from './components/Mascot.jsx';
 
 const TABS = [
-  { id: 'today', label: 'Tagebuch', icon: '📒' },
-  { id: 'progress', label: 'Verlauf', icon: '📈' },
-  { id: 'profile', label: 'Profil', icon: '🐹' },
+  { id: 'today', label: 'Tagebuch', icon: 'diary' },
+  { id: 'progress', label: 'Verlauf', icon: 'chart' },
+  { id: 'profile', label: 'Profil', icon: 'user' },
 ];
 
 export default function App() {
@@ -79,7 +80,7 @@ export default function App() {
         <header className="top onboarding">
           <h1>Hallo {user.displayName}!</h1>
           <MascotSays mood="happy" size={110}>
-            Ich bin <strong>Krümel</strong>! 🐹 Ich helfe dir, den Überblick über dein Essen zu behalten. Erzähl mir kurz etwas über dich,
+            Ich bin <strong>Krümel</strong>! Ich helfe dir, den Überblick über dein Essen zu behalten. Erzähl mir kurz etwas über dich,
             dann rechne ich dein Tagesziel aus.
           </MascotSays>
         </header>
@@ -95,10 +96,10 @@ export default function App() {
         <>
           <div className="tabs sub-tabs">
             <button className={sub === 'progress' ? 'active' : ''} onClick={() => setSub('progress')}>
-              📈 Verlauf
+              Verlauf
             </button>
             <button className={sub === 'gym' ? 'active' : ''} onClick={() => setSub('gym')}>
-              🏋️ Training
+              Training
             </button>
           </div>
           {sub === 'gym' ? <Gym /> : <Progress targets={profile.targets} onWeight={refreshProfile} />}
@@ -113,7 +114,7 @@ export default function App() {
       <nav className="tabbar">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? 'active' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => goTo(t.id)}>
-            <span aria-hidden>{t.icon}</span>
+            <Icon name={t.icon} />
             {t.label}
           </button>
         ))}

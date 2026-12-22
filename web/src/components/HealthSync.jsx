@@ -27,7 +27,7 @@ export default function HealthSync() {
 
   return (
     <details>
-      <summary>❤️ Apple Health verbinden</summary>
+      <summary>Apple Health verbinden</summary>
       <p className="muted small">
         Ein iPhone-Kurzbefehl schickt einmal am Tag Schritte, aktive Kalorien und dein Gewicht an Bissen. Die aktiven Kalorien
         erhöhen dein Tagesziel. Der Schlüssel gehört nur zu deinem Konto.

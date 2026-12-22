@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 import { MEALS, addDays, fmt, formatDay, isoDate, mealLabel } from '../util.js';
 import AddFood from './AddFood.jsx';
 import EditEntry from './EditEntry.jsx';
 import ProteinSnacks from './ProteinSnacks.jsx';
 import Ring from './Ring.jsx';
-import { Logo, MascotSays } from './Mascot.jsx';
+import { MascotSays } from './Mascot.jsx';
 import { mascotMessage } from '../tips.js';
 
-function MacroBar({ label, value, target, className }) {
+function MacroBar({ label, value, target }) {
   const pct = target ? Math.min(100, (value / target) * 100) : 0;
   return (
     <div className="macro">
-      <span className="muted">{label}</span>
+      <span>{label}</span>
       <div className="bar">
-        <div className={`bar-fill ${className}`} style={{ width: `${pct}%` }} />
+        <div className="bar-fill" style={{ width: `${pct}%` }} />
       </div>
       <span>
         <strong>{fmt(value)}</strong> / {fmt(target)} g
@@ -25,6 +26,8 @@ function MacroBar({ label, value, target, className }) {
 
 const SEEN_KEY = 'bissen:krümel-gesehen';
 
+const GLASS = 250; // ml
+
 function WaterCard({ date, ml, target, onChange }) {
   const set = async (v) => {
     const next = Math.max(0, v);
@@ -33,17 +36,24 @@ function WaterCard({ date, ml, target, onChange }) {
   };
   return (
     <section className="card water">
-      <h2>
-        💧 Wasser{' '}
-        <span className="muted">
-          {fmt(ml / 1000, 2)} / {fmt(target / 1000, 1)} l
-        </span>
-      </h2>
-      <button className="water-btn" onClick={() => set(ml - 250)} disabled={!ml} aria-label="Ein Glas weniger">
-        −
+      <div className="water-main">
+        <h2>
+          Wasser{' '}
+          <span className="muted">
+            {fmt(ml / 1000, 2)} / {fmt(target / 1000, 1)} l
+          </span>
+        </h2>
+        <div className="glasses" aria-hidden="true">
+          {Array.from({ length: Math.ceil(target / GLASS) }, (_, i) => (
+            <span key={i} className={ml >= (i + 1) * GLASS ? 'full' : ''} />
+          ))}
+        </div>
+      </div>
+      <button className="water-btn" onClick={() => set(ml - GLASS)} disabled={!ml} aria-label="Ein Glas weniger">
+        <Icon name="minus" />
       </button>
-      <button className="water-btn plus" onClick={() => set(ml + 250)} aria-label="Ein Glas (250 ml) mehr">
-        +
+      <button className="water-btn plus" onClick={() => set(ml + GLASS)} aria-label="Ein Glas (250 ml) mehr">
+        <Icon name="plus" />
       </button>
     </section>
   );
@@ -112,7 +122,7 @@ export default function Today({ aiEnabled }) {
     try {
       await api.post('/favorites', { name, items: entries.map(({ id, user_id, created_at, date, meal, ...e }) => e) });
       setError(null);
-      window.alert(`⭐ „${name.trim()}" gespeichert. Du findest sie oben, wenn du auf + tippst.`);
+      window.alert(`„${name.trim()}" gespeichert. Du findest sie oben, wenn du auf + tippst.`);
     } catch (err) {
       setError(err.message);
     }
@@ -127,20 +137,19 @@ export default function Today({ aiEnabled }) {
   return (
     <>
       <header className="top brandbar">
-        <Logo size={34} wordmark={false} />
         <div className="daynav">
           <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Vorheriger Tag">
-            ‹
+            <Icon name="left" />
           </button>
           <button className="day-title" onClick={() => setDate(isoDate())}>
             {formatDay(date)}
           </button>
           <button className="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Nächster Tag">
-            ›
+            <Icon name="right" />
           </button>
         </div>
         <span className={`streak ${day?.streak ? '' : 'zero'}`} title="Tage in Folge eingetragen">
-          🌰 {day?.streak ?? 0}
+          <Icon name="nut" /> {day?.streak ?? 0}
         </span>
       </header>
 
@@ -150,36 +159,32 @@ export default function Today({ aiEnabled }) {
       <div className={`day ${stale ? 'stale' : ''}`} inert={stale}>
         {t && (
           <section className="card summary">
-            <Ring value={totals.kcal} target={t.kcal}>
-              <strong className={remaining < 0 ? 'over' : ''}>{fmt(Math.abs(remaining))}</strong>
-              <span className="muted">{remaining < 0 ? 'kcal zu viel' : 'kcal übrig'}</span>
-            </Ring>
-            <div className="summary-side">
-              <div className="kcal-line">
-                <span className="muted">Gegessen</span>
-                <strong>{fmt(totals.kcal)}</strong>
-              </div>
-              <div className="kcal-line">
-                <span className="muted">Ziel</span>
-                <strong>{fmt(t.kcal)}</strong>
-              </div>
-              {day.burned > 0 && (
-                <div className="kcal-line small">
-                  <span className="muted">davon Bewegung</span>
-                  <span>🔥 +{fmt(day.burned)}</span>
-                </div>
-              )}
-              {day.steps != null && (
-                <div className="kcal-line small">
-                  <span className="muted">Schritte</span>
-                  <span>👟 {fmt(day.steps)}</span>
-                </div>
+            <div className="summary-main">
+              <strong className="kcal-left">{fmt(Math.abs(remaining))}</strong>
+              <span className="kcal-label">{remaining < 0 ? 'kcal zu viel' : 'kcal übrig'}</span>
+              <span className="kcal-line">
+                {fmt(totals.kcal)} von {fmt(t.kcal)} gegessen
+              </span>
+              {(day.burned > 0 || day.steps != null) && (
+                <span className="kcal-line">
+                  {day.burned > 0 && (
+                    <span>
+                      <Icon name="flame" /> +{fmt(day.burned)} Bewegung
+                    </span>
+                  )}
+                  {day.steps != null && (
+                    <span>
+                      <Icon name="steps" /> {fmt(day.steps)} Schritte
+                    </span>
+                  )}
+                </span>
               )}
             </div>
+            <Ring value={totals.kcal} target={t.kcal} />
             <div className="macros">
-              <MacroBar label="Eiweiß" value={totals.protein} target={t.protein} className="protein" />
-              <MacroBar label="Kohlenhydrate" value={totals.carbs} target={t.carbs} className="carbs" />
-              <MacroBar label="Fett" value={totals.fat} target={t.fat} className="fat" />
+              <MacroBar label="Eiweiß" value={totals.protein} target={t.protein} />
+              <MacroBar label="Kohlenhydrate" value={totals.carbs} target={t.carbs} />
+              <MacroBar label="Fett" value={totals.fat} target={t.fat} />
             </div>
           </section>
         )}
@@ -196,15 +201,15 @@ export default function Today({ aiEnabled }) {
           return (
             <MascotSays key={msg.mood + msg.text} mood={msg.mood} size={64} bounce={false}>
               <button className="bubble-close" onClick={dismiss} aria-label="Krümels Hinweis ausblenden">
-                ✕
+                <Icon name="close" />
               </button>
               {msg.text}
               {day.streak >= 2 && date === isoDate() && (
-                <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
+                <span className="bubble-extra">{day.streak} Tage in Folge! Mein Vorrat wächst.</span>
               )}
               {totals.protein < t.protein * 0.9 && (day.trained || totals.kcal > t.kcal * 0.3) && (
                 <button className="link bubble-extra" onClick={() => setSnacks(true)}>
-                  💪 Protein-Snack-Ideen aus dem Supermarkt
+                  Protein-Snack-Ideen aus dem Supermarkt
                 </button>
               )}
             </MascotSays>
@@ -218,22 +223,22 @@ export default function Today({ aiEnabled }) {
           const kcal = entries.reduce((s, e) => s + e.kcal, 0);
           const menu = (
             <details className="user-actions meal-menu">
-              <summary aria-label={`Mehr zu ${m.label}`}>⋯</summary>
+              <summary aria-label={`Mehr zu ${m.label}`}><Icon name="more" /></summary>
               <div>
                 {entries.length > 0 && (
                   <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; saveFavorite(m.id, entries); }}>
-                    ⭐ Als Favorit speichern
+                    <Icon name="star" /> Als Favorit speichern
                   </button>
                 )}
                 <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; copyYesterday(m.id); }}>
-                  ↺ Wie gestern
+                  <Icon name="again" /> Wie gestern
                 </button>
               </div>
             </details>
           );
           const add = (
             <button className={`add ${entries.length ? '' : 'ghost'}`} onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
-              +
+              <Icon name="plus" />
             </button>
           );
           if (!entries.length)
@@ -261,11 +266,9 @@ export default function Today({ aiEnabled }) {
               {entries.map((e) => (
                 <button key={e.id} className="entry" onClick={() => setEditing(e)}>
                   <div className="entry-main">
-                    <span className="entry-name">
-                      {e.name}
-                      {e.source === 'ai' && <span className="badge">KI</span>}
-                    </span>
+                    <span className="entry-name">{e.name}</span>
                     <span className="muted small">
+                      {e.source === 'ai' && <span className="badge">KI</span>}
                       {[e.brand, e.amount_g ? `${fmt(e.amount_g)} g` : null].filter(Boolean).join(' · ')}
                     </span>
                   </div>

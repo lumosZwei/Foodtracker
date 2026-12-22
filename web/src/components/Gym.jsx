@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 import { addDays, fmt, formatDay, isoDate } from '../util.js';
 import { ACTIVITIES, CARB_PLANS, EXERCISES, activityOf } from '../gym.js';
 import { MascotSays } from './Mascot.jsx';
@@ -47,7 +48,7 @@ function CarbPlan({ date }) {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>🍝 {title}</h2>
+        <h2>{title}</h2>
         <button className={`switch ${plan ? 'on' : ''}`} role="switch" aria-checked={!!plan} aria-label={title} onClick={() => choose(plan ? null : CARB_PLANS[0].id)}>
           <span />
         </button>
@@ -73,7 +74,7 @@ function CarbPlan({ date }) {
               </div>
               <div className="carb-legend small">
                 <span>{fmt(info.carbs)} g gegessen</span>
-                <strong>{info.carbs >= rec ? 'Geschafft! 🎉' : `noch ${fmt(rec - info.carbs)} g`}</strong>
+                <strong>{info.carbs >= rec ? 'Geschafft!' : `noch ${fmt(rec - info.carbs)} g`}</strong>
               </div>
             </>
           )}
@@ -144,8 +145,8 @@ export default function Gym() {
       const row = await api.post('/gym/sets', { date, exercise: set.exercise, reps: toNum(set.reps), kg: toNum(set.kg || 0) });
       setSay(
         row.record
-          ? { mood: 'proud', text: `Neuer Rekord bei ${row.exercise}: ${fmt(row.kg, 1)} kg! 🏆` }
-          : { mood: 'happy', text: `Satz gespeichert: ${row.reps} × ${fmt(row.kg, 1)} kg. Weiter so! 💪` }
+          ? { mood: 'proud', text: `Neuer Rekord bei ${row.exercise}: ${fmt(row.kg, 1)} kg!` }
+          : { mood: 'happy', text: `Satz gespeichert: ${row.reps} × ${fmt(row.kg, 1)} kg. Weiter so!` }
       );
       setChosen(row.exercise);
       load();
@@ -188,7 +189,7 @@ export default function Gym() {
   const msg =
     say ??
     (trained
-      ? { mood: 'happy', text: 'Trainingstag! Denk nach dem Sport an Eiweiß, damit deine Muskeln wachsen. 🥚' }
+      ? { mood: 'happy', text: 'Trainingstag! Denk nach dem Sport an Eiweiß, damit deine Muskeln wachsen.' }
       : { mood: 'normal', text: 'Heute schon bewegt? Trag Sätze oder eine Einheit ein, ich rechne die Kalorien aus.' });
 
   return (
@@ -197,13 +198,13 @@ export default function Gym() {
         <h1>Training</h1>
         <div className="daynav">
           <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Vorheriger Tag">
-            ‹
+            <Icon name="left" />
           </button>
           <button className="day-title" onClick={() => setDate(isoDate())}>
             {formatDay(date)}
           </button>
           <button className="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Nächster Tag">
-            ›
+            <Icon name="right" />
           </button>
         </div>
       </header>
@@ -214,7 +215,7 @@ export default function Gym() {
         {msg.text}
         {trained && (
           <button className="link bubble-extra" onClick={() => setSnacks(true)}>
-            💪 Protein-Snacks aus dem Supermarkt
+            Protein-Snacks aus dem Supermarkt
           </button>
         )}
       </MascotSays>
@@ -223,7 +224,7 @@ export default function Gym() {
 
       <section className="card">
         <div className="card-head">
-          <h2>🏋️ Übungen</h2>
+          <h2>Übungen</h2>
           <span className="muted">{day?.sets.length ?? 0} {day?.sets.length === 1 ? 'Satz' : 'Sätze'}</span>
         </div>
         {groups.length === 0 && <p className="meal-empty">Noch keine Sätze. Übung wählen, Wiederholungen und Gewicht eintragen.</p>}
@@ -239,7 +240,7 @@ export default function Gym() {
                   <span>
                     {s.reps} × {fmt(s.kg, 1)} kg
                     <button className="link small" onClick={() => remove(`/gym/sets/${s.id}`)} aria-label="Satz löschen">
-                      ✕
+                      <Icon name="close" />
                     </button>
                   </span>
                 </li>
@@ -267,19 +268,19 @@ export default function Gym() {
 
       <section className="card">
         <div className="card-head">
-          <h2>🔥 Verbrannt</h2>
+          <h2>Verbrannt</h2>
           <span className="muted">{fmt(day?.burned ?? 0)} kcal</span>
         </div>
         <ul className="list compact">
           {day?.activities.map((a) => (
             <li key={a.id}>
               <span>
-                {activityOf(a.type).icon} {activityOf(a.type).label} · {a.minutes} min
+                {activityOf(a.type).label} · {a.minutes} min
               </span>
               <span>
                 {fmt(a.kcal)} kcal
                 <button className="link small" onClick={() => remove(`/gym/activities/${a.id}`)} aria-label="Einheit löschen">
-                  ✕
+                  <Icon name="close" />
                 </button>
               </span>
             </li>
@@ -289,7 +290,7 @@ export default function Gym() {
           <select aria-label="Aktivität" value={act.type} onChange={(e) => setAct({ ...act, type: e.target.value })}>
             {ACTIVITIES.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.icon} {a.label}
+                {a.label}
               </option>
             ))}
           </select>
@@ -301,7 +302,7 @@ export default function Gym() {
 
       <section className="card">
         <div className="card-head">
-          <h2>📈 Fortschritt</h2>
+          <h2>Fortschritt</h2>
           {best && <span className="muted">Bestes 1RM ≈ {fmt(best.e1rm, 1)} kg</span>}
         </div>
         {used.length === 0 ? (
@@ -333,7 +334,7 @@ export default function Gym() {
       </section>
 
       <button className="secondary wide" onClick={() => setSnacks(true)}>
-        💪 Protein-Snacks aus dem Supermarkt
+        Protein-Snacks aus dem Supermarkt
       </button>
 
       {snacks && <ProteinSnacks date={date} onClose={() => setSnacks(false)} />}

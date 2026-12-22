@@ -5,7 +5,7 @@ Bissen ist ein Kalorien- und Trainings-Tracker als Web-App (PWA), die man auf de
 Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in freiem Text ein. Aus "2 Brötchen mit Butter und ein Cappuccino" macht ein Sprachmodell (DeepSeek) einzelne Einträge mit Nährwerten, die man vor dem Speichern prüft. Das kostet ein paar Cent im Monat. Durch die App führt Krümel, ein Hamster, der Tipps gibt und Nüsse für jeden Tag in Folge sammelt.
 
 <p>
-  <img src="docs/screenshots/tagebuch.png" width="200" alt="Tagebuch mit Kalorienring, Makros und Wasser">
+  <img src="docs/screenshots/tagebuch.png" width="200" alt="Tagebuch mit Kalorien-Taler, Makros und Wasser">
   <img src="docs/screenshots/eintragen.png" width="200" alt="Eintragen: ein Suchfeld mit Favoriten und zuletzt Gegessenem">
   <img src="docs/screenshots/ki-eingabe.png" width="200" alt="KI-Eingabe: Freitext wird zu einzelnen Einträgen">
   <img src="docs/screenshots/training.png" width="200" alt="Training mit Kohlenhydrat-Empfehlung für morgen">
@@ -15,7 +15,7 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 ## Was die App kann
 
 - Drei Bereiche: Tagebuch, Verlauf (mit Training) und Profil
-- Tagebuch mit Frühstück, Mittag, Abend und Snacks, dazu Kalorienring, Makro-Balken und Wasserzähler
+- Tagebuch mit Frühstück, Mittag, Abend und Snacks, dazu ein Taler, von dem mit jeder Mahlzeit abgebissen wird, Makro-Balken und Wasserzähler
 - Kalorienziel aus Größe, Gewicht, Alter, Aktivität und Ziel (Mifflin-St Jeor). Ziel und Makroverteilung lassen sich auch selbst festlegen.
 - Ein Suchfeld zum Eintragen: Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel (was zur Mahlzeit passt, steht oben) und gespeicherte Lieblingsmahlzeiten. Suchergebnisse speichert der Server 7 Tage zwischen, damit das Limit von Open Food Facts reicht und bei einem Ausfall alte Treffer kommen.
 - Barcode-Scanner über die Handykamera (EAN-13 und EAN-8), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly. Ein Code zählt erst nach drei gleichen Treffern mit gültiger Prüfziffer.

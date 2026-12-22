@@ -12,12 +12,12 @@ export function Mascot({ mood = 'normal', size = 96, bounce = false }) {
   );
 }
 
-export function Logo({ size = 32, wordmark = true }) {
+export function Logo({ size = 32 }) {
   const html = useMemo(() => iconSvg(), []);
   return (
     <span className="logo">
       <span style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: html }} />
-      {wordmark && <span className="logo-text">Bissen</span>}
+      <span className="logo-text">Bissen</span>
     </span>
   );
 }

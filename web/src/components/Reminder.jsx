@@ -43,7 +43,7 @@ export default function Reminder() {
     <>
       <label className="toggle">
         <input type="checkbox" checked={!!sub} disabled={!supported || busy || sub === undefined} onChange={(e) => toggle(e.target.checked)} />
-        <span>🔔 Erinnerung um 13 Uhr, wenn ich noch nichts eingetragen habe</span>
+        <span>Erinnerung um 13 Uhr, wenn ich noch nichts eingetragen habe</span>
       </label>
       {!supported && (
         <p className="muted small">Dieses Gerät kann keine Benachrichtigungen. Auf dem iPhone geht es, wenn du Bissen zum Home-Bildschirm hinzufügst.</p>

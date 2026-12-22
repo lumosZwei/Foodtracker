@@ -37,7 +37,7 @@ export default function ProteinSnacks({ date, onClose, onAdded }) {
   return (
     <Sheet title="Protein-Snacks aus dem Supermarkt" onClose={onClose}>
       <MascotSays mood={added ? 'proud' : 'happy'} size={60} bounce={false}>
-        {added ? `${added} ist in deinen Snacks gelandet. Mampf! 💪` : 'Meine Lieblinge mit viel Eiweiß. Tipp drauf, dann trag ich es als Snack ein.'}
+        {added ? `${added} ist in deinen Snacks gelandet. Mampf!` : 'Meine Lieblinge mit viel Eiweiß. Tipp drauf, dann trag ich es als Snack ein.'}
       </MascotSays>
       {error && <p className="error">{error}</p>}
       <ul className="list">
