@@ -1,6 +1,5 @@
 // Gemeinsames Schema und Helfer für node:sqlite (lokal und Tests) und D1 (Cloudflare). Keine Node-Importe hier.
 
-import { HEALTH_TABLES } from './health.js';
 
 export const TABLES = `
     CREATE TABLE IF NOT EXISTS settings (
@@ -130,7 +129,22 @@ export const INDEXES = `
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS activities_user_date ON activities(user_id, date);
-${HEALTH_TABLES}`;
+
+    -- Apple Health ist vorerst ausgebaut. Die Tabellen bleiben, damit schon übertragene Daten erhalten bleiben.
+    CREATE TABLE IF NOT EXISTS health (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      steps INTEGER,
+      active_kcal INTEGER,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, date)
+    );
+    CREATE TABLE IF NOT EXISTS health_keys (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+`;
 
 /** Zerlegt das Schema in einzelne Anweisungen (für D1, das kein Multi-Statement-exec mit Kommentaren mag). */
 function statements(sql) {

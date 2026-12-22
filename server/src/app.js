@@ -6,7 +6,6 @@ import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from
 import { searchProducts, getProduct, saveProduct } from './off.js';
 import { parseMealText, parseLabel, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
-import { BURNED_SQL, healthDay, healthKeyRoutes, healthSyncRoute } from './health.js';
 import {
   COOKIE,
   SESSION_DAYS,
@@ -225,8 +224,6 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     return c.json({ ok: true });
   });
 
-  // Apple Health per Kurzbefehl: meldet sich mit dem Health-Schlüssel statt mit dem Cookie an
-  healthSyncRoute(app, db, (id) => syncProfileWeight(id));
 
   // Ab hier nur mit Anmeldung
   app.use('/api/*', async (c, next) => {
@@ -357,13 +354,12 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const date = c.req.param('date');
     if (!DATE_RE.test(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
     // Gleichzeitig statt nacheinander: jede Abfrage ist auf D1 ein eigener Weg übers Netz
-    const [entries, streak, water, health] = await Promise.all([
+    const [entries, streak, water] = await Promise.all([
       db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date),
       computeStreak(db, uid(c), date),
       db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date),
-      healthDay(db, uid(c), date),
     ]);
-    return c.json({ date, entries, totals: sumEntries(entries), targets: profileView(c.get('user')).targets, streak, water: water?.ml ?? 0, burned: health?.active_kcal ?? 0, steps: health?.steps ?? null });
+    return c.json({ date, entries, totals: sumEntries(entries), targets: profileView(c.get('user')).targets, streak, water: water?.ml ?? 0 });
   });
 
   // --- Wasser ---
@@ -476,8 +472,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.get('/api/history', async (c) => {
     const days = Math.min(Number(c.req.query('days')) || 30, 365);
     const rows = await db.all(
-      `SELECT date, ROUND(SUM(kcal)) AS kcal, ROUND(SUM(protein),1) AS protein, ROUND(SUM(carbs),1) AS carbs, ROUND(SUM(fat),1) AS fat,
-         ${BURNED_SQL} AS burned
+      `SELECT date, ROUND(SUM(kcal)) AS kcal, ROUND(SUM(protein),1) AS protein, ROUND(SUM(carbs),1) AS carbs, ROUND(SUM(fat),1) AS fat
        FROM entries WHERE user_id = ? AND date >= date('now', ?) GROUP BY date ORDER BY date`,
       uid(c),
       `-${days} days`
@@ -573,8 +568,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     );
     const ids = users.map((u) => u.id);
     const days = await db.all(
-      `SELECT user_id, date, SUM(kcal) AS kcal, SUM(protein) AS protein,
-         ${BURNED_SQL} AS burned FROM entries
+      `SELECT user_id, date, SUM(kcal) AS kcal, SUM(protein) AS protein FROM entries
        WHERE user_id IN (${ids.map(() => '?').join(',')}) AND date BETWEEN ? AND ? GROUP BY user_id, date`,
       ...ids,
       from,
@@ -585,7 +579,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
       const mine = days.filter((d) => d.user_id === u.id);
       const logged = mine.length;
       const protein = mine.filter((d) => d.protein >= t.protein * 0.9).length;
-      const onTarget = mine.filter((d) => Math.abs(d.kcal - (t.kcal + d.burned)) <= t.kcal * 0.1).length;
+      const onTarget = mine.filter((d) => Math.abs(d.kcal - t.kcal) <= t.kcal * 0.1).length;
       return { ...friendView(u), me: u.id === me, logged, protein, onTarget, points: logged + protein + onTarget };
     });
     board.sort((a, b) => b.points - a.points || b.protein - a.protein);
@@ -714,7 +708,6 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     return c.body('\ufeff' + lines.join('\r\n') + '\r\n'); // BOM, damit Excel Umlaute erkennt
   });
 
-  healthKeyRoutes(app, db, uid);
 
   return app;
 }

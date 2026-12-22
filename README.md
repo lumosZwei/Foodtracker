@@ -24,7 +24,6 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 - Verlauf mit Kalorien der letzten 7 Tage, Gewichtskurve und einem Wochenrückblick von Krümel
 - Freunde mit gemeinsamer Wochen-Rangliste
 - Erinnerung per Web Push, wenn mittags noch nichts eingetragen ist
-- Apple Health per iPhone-Kurzbefehl: Schritte, aktive Kalorien und Gewicht. Jedes Konto hat einen eigenen Schlüssel (Profil → Apple Health verbinden, dort steht auch die Anleitung). Die aktiven Kalorien erhöhen das Tagesziel.
 - Konten für mehrere Personen. Das erste Konto ist Admin und verwaltet die anderen.
 - Export aller eigenen Daten als JSON oder CSV, Passwort ändern und Konto löschen
 

@@ -34,7 +34,7 @@ export default function Profile({ data, onSaved, onboarding = false }) {
   async function save(e) {
     e.preventDefault();
     try {
-      // Gewicht nur schicken, wenn es hier geändert wurde: Verlauf oder Apple Health können ein neueres haben
+      // Gewicht nur schicken, wenn es hier geändert wurde: der Verlauf kann ein neueres haben
       const weightKg = Number(p.weightKg) === data.profile.weightKg && !onboarding ? undefined : p.weightKg;
       const r = await api.put('/profile', { ...p, weightKg, kcalOverride: Number(p.kcalOverride) || null });
       onSaved(r);

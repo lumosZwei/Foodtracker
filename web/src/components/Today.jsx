@@ -128,8 +128,7 @@ export default function Today({ aiEnabled }) {
     }
   }
 
-  // aktive Kalorien aus Apple Health kommen auf das Tagesziel drauf
-  const t = day?.targets && { ...day.targets, kcal: day.targets.kcal + (day.burned || 0) };
+  const t = day?.targets;
   const totals = day?.totals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const remaining = t ? t.kcal - totals.kcal : 0;
   const stale = !!day && day.date !== date; // zeigt noch den alten Tag, bis der neue geladen ist: solange nichts antippbar
@@ -165,20 +164,6 @@ export default function Today({ aiEnabled }) {
               <span className="kcal-line">
                 {fmt(totals.kcal)} von {fmt(t.kcal)} gegessen
               </span>
-              {(day.burned > 0 || day.steps != null) && (
-                <span className="kcal-line">
-                  {day.burned > 0 && (
-                    <span>
-                      <Icon name="flame" /> +{fmt(day.burned)} Bewegung
-                    </span>
-                  )}
-                  {day.steps != null && (
-                    <span>
-                      <Icon name="steps" /> {fmt(day.steps)} Schritte
-                    </span>
-                  )}
-                </span>
-              )}
             </div>
             <Ring value={totals.kcal} target={t.kcal} />
             <div className="macros">

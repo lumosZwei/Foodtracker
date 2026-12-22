@@ -17,9 +17,3 @@ test('Wochenrückblick zählt Tage, Ziel und Vergleich zur Vorwoche', () => {
   assert.match(r.lines[3], /450 kcal weniger/);
   assert.equal(weeklyReview([], t, '2026-12-13').mood, 'sleepy');
 });
-
-test('Wochenrückblick rechnet aktive Kalorien zum Ziel', () => {
-  // 2500 gegessen, 500 aktiv verbrannt: wie im Tagebuch im Ziel
-  const r = weeklyReview([{ date: '2026-12-13', kcal: 2500, protein: 0, burned: 500 }], { kcal: 2000, protein: 120 }, '2026-12-13');
-  assert.match(r.lines[1], /1 Tag lag/);
-});

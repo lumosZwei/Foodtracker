@@ -40,7 +40,7 @@ export async function verifyPassword(password, stored) {
   return false;
 }
 
-export async function sha256(s) {
+async function sha256(s) {
   const digest = await crypto.subtle.digest('SHA-256', enc.encode(s));
   return [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
