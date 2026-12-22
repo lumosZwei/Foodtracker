@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 import { addDays, fmt, isoDate } from '../util.js';
 import { MascotSays } from './Mascot.jsx';
 import { weeklyReview } from '../review.js';
@@ -157,7 +158,7 @@ export default function Progress({ targets, onWeight }) {
                   onClick={() => api.del(`/weights/${w.date}`).then(() => { load(); onWeight(); }, (err) => setError(err.message))}
                   aria-label="Löschen"
                 >
-                  ✕
+                  <Icon name="close" />
                 </button>
               </span>
             </li>

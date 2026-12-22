@@ -15,11 +15,11 @@ export function mascotMessage({ totals, targets, entries, isToday, trained = fal
   }
   if (trained && !proteinOk && ratio < 1.1) {
     const missing = Math.round(targets.protein - totals.protein);
-    return { mood: 'happy', text: `Trainingstag! 💪 Dir fehlen noch ${missing} g Eiweiß. Skyr, Quark oder Harzer Käse helfen deinen Muskeln.` };
+    return { mood: 'happy', text: `Trainingstag! Dir fehlen noch ${missing} g Eiweiß. Skyr, Quark oder Harzer Käse helfen deinen Muskeln.` };
   }
   if (ratio > 1.1) return { mood: 'wow', text: pick(['Huch, ein bisschen drüber! Morgen ist ein neuer Tag.', 'Oha, heute war ein Festmahl! Kein Stress, das gleicht sich aus.'], seed) };
   if (ratio >= 0.9) {
-    return { mood: 'proud', text: proteinOk ? 'Volltreffer! Kalorien und Eiweiß passen perfekt. 🎉' : 'Ziel erreicht! Super gemacht! 🎉' };
+    return { mood: 'proud', text: proteinOk ? 'Volltreffer! Kalorien und Eiweiß passen perfekt.' : 'Ziel erreicht! Super gemacht!' };
   }
   if (ratio >= 0.6) return { mood: 'happy', text: `Läuft! Noch ${Math.round(goal - kcal)} kcal bis zu deinem Ziel.` };
   if (!proteinOk && ratio > 0.3) return { mood: 'happy', text: 'Guter Start! Denk an etwas Eiweiß, z. B. Quark, Eier oder Linsen.' };

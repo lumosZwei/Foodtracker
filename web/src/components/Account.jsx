@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 import Reminder from './Reminder.jsx';
 import HealthSync from './HealthSync.jsx';
 
@@ -127,7 +128,7 @@ function AdminPanel({ me }) {
   if (!data) return null;
   return (
     <section className="card">
-      <h2>👑 Nutzerverwaltung</h2>
+      <h2>Nutzerverwaltung</h2>
       <label className="toggle">
         <input
           type="checkbox"
@@ -149,7 +150,7 @@ function AdminPanel({ me }) {
             </div>
             {u.id !== me.id && (
               <details className="user-actions">
-                <summary aria-label="Aktionen">⋯</summary>
+                <summary aria-label="Aktionen"><Icon name="more" /></summary>
                 <div>
                   <button
                     className="link"
@@ -218,7 +219,7 @@ export default function Account({ user, onUser, onLogout }) {
     <>
       <section className="card">
         <div className="card-head">
-          <h2>🐹 Dein Konto</h2>
+          <h2>Dein Konto</h2>
           <span className="muted small">@{user.username}</span>
         </div>
         <label className="field">Anzeigename</label>

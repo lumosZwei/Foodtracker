@@ -2,7 +2,7 @@
 // Push-Nachrichten kommen ohne Inhalt, der Text steht hier.
 self.addEventListener('push', (event) => {
   event.waitUntil(
-    self.registration.showNotification('Krümel hat Hunger 🐹', {
+    self.registration.showNotification('Krümel hat Hunger', {
       body: 'Heute ist noch nichts eingetragen. Was gab’s zum Mittag?',
       icon: '/icon-192.png',
       badge: '/icon-192.png',

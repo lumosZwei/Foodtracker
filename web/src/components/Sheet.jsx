@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Icon from './Icon.jsx';
 
 export default function Sheet({ title, heading, onClose, children }) {
   const ref = useRef(null);
@@ -32,7 +33,7 @@ export default function Sheet({ title, heading, onClose, children }) {
         <div className="sheet-head">
           {heading ?? <h2>{title}</h2>}
           <button className="icon" onClick={onClose} aria-label="Schließen">
-            ✕
+            <Icon name="close" />
           </button>
         </div>
         <div className="sheet-body">{children}</div>

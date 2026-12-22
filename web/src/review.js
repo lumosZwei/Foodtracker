@@ -15,9 +15,9 @@ export function weeklyReview(days, targets, today) {
   const kcal = avg(week, 'kcal');
   const onTarget = week.filter((d) => Math.abs(d.kcal - (targets.kcal + (d.burned || 0))) <= targets.kcal * 0.1).length;
   const proteinDays = week.filter((d) => d.protein >= targets.protein * 0.9).length;
-  const lines = [`Du hast an ${week.length} von 7 Tagen eingetragen${week.length === 7 ? ', jeden Tag! 🌰' : '.'}`];
+  const lines = [`Du hast an ${week.length} von 7 Tagen eingetragen${week.length === 7 ? ', jeden Tag!' : '.'}`];
   lines.push(`Im Schnitt ${Math.round(kcal)} kcal am Tag, dein Ziel sind ${targets.kcal}. ${onTarget} ${onTarget === 1 ? 'Tag lag' : 'Tage lagen'} im grünen Bereich.`);
-  lines.push(proteinDays >= 5 ? `Eiweiß-Profi: An ${proteinDays} Tagen hast du dein Eiweißziel geschafft! 💪` : `Eiweißziel an ${proteinDays} ${proteinDays === 1 ? 'Tag' : 'Tagen'} geschafft. Ein Skyr oder Harzer am Nachmittag hilft.`);
+  lines.push(proteinDays >= 5 ? `Eiweiß-Profi: An ${proteinDays} Tagen hast du dein Eiweißziel geschafft!` : `Eiweißziel an ${proteinDays} ${proteinDays === 1 ? 'Tag' : 'Tagen'} geschafft. Ein Skyr oder Harzer am Nachmittag hilft.`);
   if (prev.length) {
     const diff = Math.round(kcal - avg(prev, 'kcal'));
     if (Math.abs(diff) >= 50) lines.push(`Das sind ${Math.abs(diff)} kcal ${diff < 0 ? 'weniger' : 'mehr'} pro Tag als letzte Woche.`);

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 import { isoDate } from '../util.js';
-
-const MEDALS = ['🥇', '🥈', '🥉'];
 
 /** Freunde und Wochen-Challenge: wer trägt ein, wer schafft Eiweiß- und Kalorienziel? */
 export default function Friends() {
@@ -40,7 +39,7 @@ export default function Friends() {
     e.preventDefault();
     act(async () => {
       const r = await api.post('/friends', { username: name });
-      setMsg(r.accepted ? `Ihr seid jetzt Freunde mit ${r.friend.displayName}! 🎉` : `Anfrage an ${r.friend.displayName} geschickt.`);
+      setMsg(r.accepted ? `Ihr seid jetzt Freunde mit ${r.friend.displayName}!` : `Anfrage an ${r.friend.displayName} geschickt.`);
       setName('');
     });
   }
@@ -50,18 +49,27 @@ export default function Friends() {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>🏆 Wochen-Challenge</h2>
+        <h2>Wochen-Challenge</h2>
         <span className="muted small">letzte 7 Tage</span>
       </div>
-      <p className="muted small">Je ein Punkt pro Tag mit Eintrag 🌰, mit Eiweißziel 💪 und im Kalorienziel 🎯. Freunde sehen nur diese Zahlen, nie dein Essen.</p>
+      <p className="muted small">Je ein Punkt pro Tag mit Eintrag, mit Eiweißziel und im Kalorienziel. Freunde sehen nur diese Zahlen, nie dein Essen.</p>
       <ol className="list compact leaderboard">
         {board.map((b, i) => (
           <li key={b.id} className={b.me ? 'me' : ''}>
             <span>
-              {MEDALS[i] ?? `${i + 1}.`} {b.me ? 'Du' : b.displayName}
+              <span className="rank">{i + 1}</span> {b.me ? 'Du' : b.displayName}
             </span>
-            <span className="muted small">
-              🌰 {b.logged} · 💪 {b.protein} · 🎯 {b.onTarget} · <strong>{b.points}</strong>
+            <span className="points small">
+              <span aria-label={`${b.logged} Tage eingetragen`}>
+                <Icon name="nut" /> {b.logged}
+              </span>
+              <span aria-label={`${b.protein} Tage Eiweißziel`}>
+                <Icon name="dumbbell" /> {b.protein}
+              </span>
+              <span aria-label={`${b.onTarget} Tage im Kalorienziel`}>
+                <Icon name="target" /> {b.onTarget}
+              </span>
+              <strong aria-label={`${b.points} Punkte`}>{b.points}</strong>
             </span>
           </li>
         ))}
@@ -89,7 +97,7 @@ export default function Friends() {
             <span className="muted small">
               wartet…
               <button className="link small" onClick={() => act(() => api.del(`/friends/${f.id}`))} aria-label="Anfrage zurückziehen">
-                ✕
+                <Icon name="close" />
               </button>
             </span>
           </li>
@@ -104,7 +112,7 @@ export default function Friends() {
               onClick={() => window.confirm(`${f.displayName} als Freund entfernen?`) && act(() => api.del(`/friends/${f.id}`))}
               aria-label="Freund entfernen"
             >
-              ✕
+              <Icon name="close" />
             </button>
           </li>
         ))}

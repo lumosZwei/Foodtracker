@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import Icon from './Icon.jsx';
 import { MEALS, fmt, mealLabel, rescale, scale } from '../util.js';
 import Sheet from './Sheet.jsx';
 import { MascotSays } from './Mascot.jsx';
@@ -22,7 +23,7 @@ function PortionPicker({ food, onBack, onAdd }) {
   return (
     <div className="portion">
       <button className="link" onClick={onBack}>
-        ‹ Zurück
+        <Icon name="left" /> Zurück
       </button>
       <h3>{food.name}</h3>
       {food.brand && <p className="muted">{food.brand}</p>}
@@ -145,11 +146,11 @@ function SearchTab({ aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice, onScan,
       <div className="search-box">
         <input type="search" placeholder="Was hast du gegessen?" aria-label="Was hast du gegessen?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         <button className="search-btn" onClick={onScan} aria-label="Barcode scannen" title="Barcode scannen">
-          <svg viewBox="0 0 24 24" aria-hidden><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8" /></svg>
+          <Icon name="barcode" />
         </button>
         {aiEnabled && speechSupported && (
           <button className="search-btn mic-btn" onClick={onVoice} aria-label="Mahlzeit einsprechen" title="Einsprechen">
-            <svg viewBox="0 0 24 24" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+            <Icon name="mic" />
           </button>
         )}
       </div>
@@ -157,10 +158,10 @@ function SearchTab({ aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice, onScan,
       {aiEnabled && query.length >= 2 && (
         <div className="ai-suggest">
           <button className="ai-suggest-main" onClick={() => onAi(q.trim())}>
-            ✨ „{q.trim()}“ von Krümel schätzen lassen
+            <Icon name="sparkle" /> „{q.trim()}“ von Krümel schätzen lassen
           </button>
           <label className="search-btn" aria-label="Foto vom Teller dazu" title="Foto vom Teller">
-            <svg viewBox="0 0 24 24" aria-hidden><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            <Icon name="camera" />
             <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && onAi(q.trim(), e.target.files[0])} />
           </label>
         </div>
@@ -174,18 +175,18 @@ function SearchTab({ aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice, onScan,
               <li key={o.key}>
                 <button className="quick-main" onClick={() => (o.food?.kcal_100 != null ? onPick(o.food) : onQuickAdd(o.items, o.name))}>
                   <span className="quick-name">
-                    {o.fav && <span className="fav-star" aria-label="Favorit">★ </span>}
+                    {o.fav && <span className="fav-star" aria-label="Favorit"><Icon name="star" /> </span>}
                     {o.name}
                   </span>
                   <span className="muted small">{o.sub}</span>
                 </button>
                 {o.fav && (
                   <button className="link small" onClick={() => removeFav(o.fav)} aria-label={`${o.name} aus den Favoriten löschen`}>
-                    ✕
+                    <Icon name="close" />
                   </button>
                 )}
                 <button className="add" onClick={() => onQuickAdd(o.items, o.name)} aria-label={`${o.name} eintragen`}>
-                  +
+                  <Icon name="plus" />
                 </button>
               </li>
             ))}
@@ -317,11 +318,11 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
               onClick={speech.listening ? speech.stop : speech.start}
               aria-label={speech.listening ? 'Aufnahme stoppen' : 'Spracheingabe starten'}
             >
-              {speech.listening ? '■' : '🎤'}
+              <Icon name={speech.listening ? 'stop' : 'mic'} />
             </button>
           )}
           <label className="mic photo" aria-label="Foto der Mahlzeit">
-            📷
+            <Icon name="camera" />
             <input type="file" accept="image/*" capture="environment" onChange={pickPhoto} hidden />
           </label>
         </div>
@@ -335,7 +336,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
         )}
         {!items && (
           <button className="primary wide" disabled={loading || speech.listening || (!text.trim() && !photo)}>
-            {loading ? 'Krümel rechnet nach…' : '✨ Nährwerte schätzen'}
+            {loading ? 'Krümel rechnet nach…' : 'Nährwerte schätzen'}
           </button>
         )}
       </form>
@@ -359,13 +360,13 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                 </label>
                 <strong className="ai-kcal">{fmt(it.kcal)}</strong>
                 <button className="link" onClick={() => setItems(items.filter((_, i) => i !== idx))} aria-label={`${it.name} entfernen`}>
-                  ✕
+                  <Icon name="close" />
                 </button>
               </li>
             ))}
           </ul>
           <button className="link small" disabled={loading} onClick={() => analyse()}>
-            {loading ? 'Krümel rechnet nach…' : '↻ Mit geändertem Text neu schätzen'}
+            {loading ? 'Krümel rechnet nach…' : 'Mit geändertem Text neu schätzen'}
           </button>
           <button
             className="primary wide"
@@ -449,7 +450,7 @@ function ScanTab({ onPick }) {
         <>
           <input placeholder="Name des Produkts (optional)" value={name} onChange={(e) => setName(e.target.value)} />
           <label className={`primary wide${reading ? ' disabled' : ''}`}>
-            📷 Nährwerttabelle fotografieren
+            <Icon name="camera" /> Nährwerttabelle fotografieren
             <input type="file" accept="image/*" capture="environment" onChange={readLabel} disabled={reading} hidden />
           </label>
         </>
@@ -579,7 +580,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
 
   const back = (
     <button className="link back" onClick={() => setMode({ id: 'search' })}>
-      ‹ Zurück
+      <Icon name="left" /> Zurück
     </button>
   );
 

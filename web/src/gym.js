@@ -5,14 +5,14 @@ export const EXERCISES = [
 ];
 
 export const ACTIVITIES = [
-  { id: 'strength', label: 'Krafttraining', icon: '🏋️' },
-  { id: 'running', label: 'Laufen', icon: '🏃' },
-  { id: 'cycling', label: 'Radfahren', icon: '🚴' },
-  { id: 'swimming', label: 'Schwimmen', icon: '🏊' },
-  { id: 'hiit', label: 'HIIT / Zirkel', icon: '🔥' },
-  { id: 'walking', label: 'Spazieren', icon: '🚶' },
-  { id: 'yoga', label: 'Yoga / Dehnen', icon: '🧘' },
-  { id: 'other', label: 'Sonstiges', icon: '⭐' },
+  { id: 'strength', label: 'Krafttraining' },
+  { id: 'running', label: 'Laufen' },
+  { id: 'cycling', label: 'Radfahren' },
+  { id: 'swimming', label: 'Schwimmen' },
+  { id: 'hiit', label: 'HIIT / Zirkel' },
+  { id: 'walking', label: 'Spazieren' },
+  { id: 'yoga', label: 'Yoga / Dehnen' },
+  { id: 'other', label: 'Sonstiges' },
 ];
 
 export const activityOf = (id) => ACTIVITIES.find((a) => a.id === id) ?? ACTIVITIES.at(-1);

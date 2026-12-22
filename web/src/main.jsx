@@ -1,7 +1,7 @@
 import { Component, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
-import '@fontsource-variable/nunito';
+import '@fontsource-variable/figtree';
 import './styles.css';
 
 // Nach einem Deploy fehlt die alte Scanner-Datei auf dem Server: neu laden holt die neue Version
