@@ -85,3 +85,47 @@ export async function saveProduct(db, product) {
     JSON.stringify(product)
   );
 }
+
+const words = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z0-9ß]{2,}/g) || [];
+
+/**
+ * Sucht zum KI-Vorschlag das passende Markenprodukt und rechnet dessen Werte auf die Menge um.
+ * Ohne sicheren Treffer bleibt die Schätzung der KI. Die Marke muss stimmen, mindestens die Hälfte der Namenswörter auch,
+ * und die Kalorien dürfen nicht weit von der Schätzung abweichen (sonst wird aus Cola schnell Cola Zero).
+ */
+export function matchProduct(item, products) {
+  const brand = words(item.brand);
+  if (!brand.length || !(item.amount_g > 0)) return item;
+  const name = words(item.name).filter((w) => !brand.includes(w));
+  const guess = (item.kcal / item.amount_g) * 100;
+  let best = null;
+  for (const p of products) {
+    const text = words(`${p.brand || ''} ${p.name}`);
+    const joined = text.join('');
+    if (!brand.every((w) => joined.includes(w))) continue;
+    if (Math.abs(p.kcal_100 - guess) > Math.max(20, guess * 0.4)) continue;
+    const hits = name.filter((w) => joined.includes(w)).length;
+    if (hits < name.length / 2) continue;
+    const score = hits * 100 - text.length; // bei Gleichstand das Produkt mit den wenigsten Zusatzwörtern
+    if (!best || score > best.score) best = { p, score };
+  }
+  if (!best) return item;
+  const { name: title, brand: maker, barcode, kcal_100, protein_100, carbs_100, fat_100 } = best.p;
+  const f = item.amount_g / 100;
+  return {
+    ...item,
+    name: title,
+    brand: maker || item.brand,
+    barcode,
+    kcal: Math.round(kcal_100 * f),
+    protein: r1(protein_100 * f),
+    carbs: r1(carbs_100 * f),
+    fat: r1(fat_100 * f),
+    kcal_100,
+    protein_100,
+    carbs_100,
+    fat_100,
+    confidence: 'high',
+    source: 'off',
+  };
+}
