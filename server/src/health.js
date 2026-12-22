@@ -2,7 +2,7 @@
 import { bump, sha256, randomToken } from './auth.js';
 import { r1 } from './nutrition.js';
 
-// Additiv: nur neue Tabellen, wie bei GYM_TABLES
+// Additiv: nur neue Tabellen, damit Vorschau-Builds dieselbe D1-DB nutzen können
 export const HEALTH_TABLES = `
     CREATE TABLE IF NOT EXISTS health (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -35,9 +35,7 @@ export function healthNumber(v) {
 }
 
 /** Verbrannte kcal je Zeile von `entries` für Verlauf und Rangliste, nach derselben Regel wie im Tagebuch */
-export const BURNED_SQL = `MAX(
-  (SELECT COALESCE(SUM(kcal), 0) FROM activities a WHERE a.user_id = entries.user_id AND a.date = entries.date),
-  COALESCE((SELECT active_kcal FROM health h WHERE h.user_id = entries.user_id AND h.date = entries.date), 0))`;
+export const BURNED_SQL = `COALESCE((SELECT active_kcal FROM health h WHERE h.user_id = entries.user_id AND h.date = entries.date), 0)`;
 
 /** Health-Werte eines Tages für das Tagebuch */
 export const healthDay = (db, userId, date) => db.get('SELECT steps, active_kcal FROM health WHERE user_id = ? AND date = ?', userId, date);

@@ -2,7 +2,7 @@
   "name": "bissen",
   "private": true,
   "version": "0.1.0",
-  "description": "Kalorien- und Trainings-Tracker (PWA) mit DeepSeek-KI auf Cloudflare Workers",
+  "description": "Kalorien-Tracker (PWA) mit DeepSeek-KI auf Cloudflare Workers",
   "workspaces": [
     "server",
     "web"

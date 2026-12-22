@@ -1,6 +1,5 @@
 // Gemeinsames Schema und Helfer für node:sqlite (lokal und Tests) und D1 (Cloudflare). Keine Node-Importe hier.
 
-import { GYM_TABLES } from './gym.js';
 import { HEALTH_TABLES } from './health.js';
 
 export const TABLES = `
@@ -110,7 +109,28 @@ export const INDEXES = `
       kg REAL NOT NULL,
       PRIMARY KEY (user_id, date)
     );
-${GYM_TABLES}${HEALTH_TABLES}`;
+    -- Vom entfernten Trainings-Tracker: nur noch für Export, Backup und Restore alter Daten
+    CREATE TABLE IF NOT EXISTS workout_sets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      exercise TEXT NOT NULL COLLATE NOCASE,
+      reps INTEGER NOT NULL,
+      kg REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS workout_sets_user_date ON workout_sets(user_id, date);
+    CREATE TABLE IF NOT EXISTS activities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      type TEXT NOT NULL,
+      minutes INTEGER NOT NULL,
+      kcal INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS activities_user_date ON activities(user_id, date);
+${HEALTH_TABLES}`;
 
 /** Zerlegt das Schema in einzelne Anweisungen (für D1, das kein Multi-Statement-exec mit Kommentaren mag). */
 function statements(sql) {

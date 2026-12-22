@@ -1,6 +1,6 @@
 # Bissen
 
-Bissen ist ein Kalorien- und Trainings-Tracker als Web-App (PWA), die man auf dem Handy wie eine normale App installiert. Sie ist kostenlos, ohne Werbung und ohne Abo. Sie läuft im kostenlosen Plan von Cloudflare Workers.
+Bissen ist ein Kalorien-Tracker als Web-App (PWA), die man auf dem Handy wie eine normale App installiert. Sie ist kostenlos, ohne Werbung und ohne Abo. Sie läuft im kostenlosen Plan von Cloudflare Workers.
 
 Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in freiem Text ein. Aus "2 Brötchen mit Butter und ein Cappuccino" macht ein Sprachmodell (DeepSeek) einzelne Einträge mit Nährwerten, die man vor dem Speichern prüft. Das kostet ein paar Cent im Monat. Durch die App führt Krümel, ein Hamster, der Tipps gibt und Nüsse für jeden Tag in Folge sammelt.
 
@@ -8,26 +8,23 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
   <img src="docs/screenshots/tagebuch.png" width="200" alt="Tagebuch mit Kalorien-Taler, Makros und Wasser">
   <img src="docs/screenshots/eintragen.png" width="200" alt="Eintragen: ein Suchfeld mit Favoriten und zuletzt Gegessenem">
   <img src="docs/screenshots/ki-eingabe.png" width="200" alt="KI-Eingabe: Freitext wird zu einzelnen Einträgen">
-  <img src="docs/screenshots/training.png" width="200" alt="Training mit Kohlenhydrat-Empfehlung für morgen">
   <img src="docs/screenshots/verlauf.png" width="200" alt="Verlauf mit Wochenrückblick und Kalorien der letzten 7 Tage">
 </p>
 
 ## Was die App kann
 
-- Drei Bereiche: Tagebuch, Verlauf (mit Training) und Profil
+- Drei Bereiche: Tagebuch, Verlauf und Profil
 - Tagebuch mit Frühstück, Mittag, Abend und Snacks, dazu ein Taler, von dem mit jeder Mahlzeit abgebissen wird, Makro-Balken und Wasserzähler
 - Kalorienziel aus Größe, Gewicht, Alter, Aktivität und Ziel (Mifflin-St Jeor). Ziel und Makroverteilung lassen sich auch selbst festlegen.
 - Ein Suchfeld zum Eintragen: Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel (was zur Mahlzeit passt, steht oben) und gespeicherte Lieblingsmahlzeiten. Suchergebnisse speichert der Server 7 Tage zwischen, damit das Limit von Open Food Facts reicht und bei einem Ausfall alte Treffer kommen.
 - Barcode-Scanner über die Handykamera (EAN-13 und EAN-8), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly. Ein Code zählt erst nach drei gleichen Treffern mit gültiger Prüfziffer.
 - Kennt Open Food Facts einen Barcode nicht, fotografiert man die Nährwerttabelle. Die KI liest sie ab und die App merkt sich das Produkt unter dem Barcode.
 - KI-Eingabe per Text, Sprache oder Foto vom Teller. Die Vorschläge lassen sich vor dem Speichern bearbeiten.
-- Protein-Snack-Vorschläge im Tagebuch und beim Training
-- Training (unter *Verlauf*) mit Sätzen pro Übung, Rekorden, Verlauf pro Übung und Ausdauer-Aktivitäten. Verbrannte Kalorien schätzt die App über MET-Werte und rechnet sie dem Tagesziel gut.
-- "Morgen Training?": Kohlenhydrat-Empfehlung für den Vortag in drei Stufen (5, 7 oder 10 g pro kg Körpergewicht) mit Balken für das heute Gegessene
+- Protein-Snack-Vorschläge im Tagebuch
 - Verlauf mit Kalorien der letzten 7 Tage, Gewichtskurve und einem Wochenrückblick von Krümel
 - Freunde mit gemeinsamer Wochen-Rangliste
 - Erinnerung per Web Push, wenn mittags noch nichts eingetragen ist
-- Apple Health per iPhone-Kurzbefehl: Schritte, aktive Kalorien und Gewicht. Jedes Konto hat einen eigenen Schlüssel (Profil → Apple Health verbinden, dort steht auch die Anleitung). Die aktiven Kalorien erhöhen das Tagesziel, mit eingetragenem Training wird das Größere genommen, nicht addiert.
+- Apple Health per iPhone-Kurzbefehl: Schritte, aktive Kalorien und Gewicht. Jedes Konto hat einen eigenen Schlüssel (Profil → Apple Health verbinden, dort steht auch die Anleitung). Die aktiven Kalorien erhöhen das Tagesziel.
 - Konten für mehrere Personen. Das erste Konto ist Admin und verwaltet die anderen.
 - Export aller eigenen Daten als JSON oder CSV, Passwort ändern und Konto löschen
 
@@ -49,7 +46,7 @@ flowchart LR
 | --- | --- |
 | `web/` | React 19 und Vite, als PWA mit Service Worker |
 | `server/` | [Hono](https://hono.dev) als Cloudflare Worker mit D1. Lokal läuft derselbe Code mit Node.js und SQLite. |
-| `server/test/` | 44 Tests mit dem eingebauten Test-Runner von Node |
+| `server/test/` | 43 Tests mit dem eingebauten Test-Runner von Node |
 | `.github/workflows/` | CI (Tests und Build bei jedem Push) und ein stündlicher Erreichbarkeits-Check |
 
 ## Entscheidungen

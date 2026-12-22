@@ -6,7 +6,6 @@ import { ACTIVITY, GOALS, DEFAULT_PROFILE, computeTargets, sumEntries, r1 } from
 import { searchProducts, getProduct, saveProduct } from './off.js';
 import { parseMealText, parseLabel, checkImage, AiError } from './ai.js';
 import { getVapid, validEndpoint, validTimeZone, REMINDER_HOUR } from './push.js';
-import { gymDay, gymRoutes } from './gym.js';
 import { BURNED_SQL, healthDay, healthKeyRoutes, healthSyncRoute } from './health.js';
 import {
   COOKIE,
@@ -358,16 +357,13 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const date = c.req.param('date');
     if (!DATE_RE.test(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
     // Gleichzeitig statt nacheinander: jede Abfrage ist auf D1 ein eigener Weg übers Netz
-    const [entries, streak, water, { burned: gymKcal, trained }, health] = await Promise.all([
+    const [entries, streak, water, health] = await Promise.all([
       db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date),
       computeStreak(db, uid(c), date),
       db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date),
-      gymDay(db, uid(c), date),
       healthDay(db, uid(c), date),
     ]);
-    // Apple zählt eingetragenes Training in den aktiven kcal schon mit: das Größere nehmen, nicht addieren
-    const burned = Math.max(gymKcal, health?.active_kcal ?? 0);
-    return c.json({ date, entries, totals: sumEntries(entries), targets: profileView(c.get('user')).targets, streak, water: water?.ml ?? 0, burned, trained, steps: health?.steps ?? null });
+    return c.json({ date, entries, totals: sumEntries(entries), targets: profileView(c.get('user')).targets, streak, water: water?.ml ?? 0, burned: health?.active_kcal ?? 0, steps: health?.steps ?? null });
   });
 
   // --- Wasser ---
@@ -718,7 +714,6 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     return c.body('\ufeff' + lines.join('\r\n') + '\r\n'); // BOM, damit Excel Umlaute erkennt
   });
 
-  gymRoutes(app, db, uid);
   healthKeyRoutes(app, db, uid);
 
   return app;
