@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { MEALS, fmt, mealLabel, scale } from '../util.js';
-import Scanner from './Scanner.jsx';
+import { MEALS, fmt, mealLabel, rescale, scale } from '../util.js';
 import Sheet from './Sheet.jsx';
 import { MascotSays } from './Mascot.jsx';
 import { speechSupported, useSpeech } from '../useSpeech.js';
+
+// Die Barcode-Bibliothek ist groß, deshalb erst beim Scannen laden
+const Scanner = lazy(() => import('./Scanner.jsx'));
 
 /** Menge wählen und Lebensmittel (Werte pro 100 g) eintragen */
 function PortionPicker({ food, onBack, onAdd }) {
@@ -73,40 +75,50 @@ const pickEntry = ({ name, brand, barcode, amount_g, kcal, protein, carbs, fat, 
 });
 
 /** Ein Feld für alles: Favoriten + Zuletzt, beim Tippen eigene Treffer, KI-Schätzung und Open Food Facts */
-function SearchTab({ aiEnabled, onPick, onQuickAdd, onAi, onVoice, onScan, onManual }) {
+function SearchTab({ aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice, onScan, onManual }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState(null);
   const [recent, setRecent] = useState([]);
   const [favs, setFavs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const seq = useRef(0);
 
   useEffect(() => {
-    api.get('/recent').then(setRecent).catch(() => {});
     api.get('/favorites').then(setFavs).catch(() => {});
   }, []);
 
   useEffect(() => {
+    let stale = false;
+    api.get(`/recent?meal=${meal}`).then((r) => stale || setRecent(r)).catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [meal]);
+
+  useEffect(() => {
     const query = q.trim();
+    setLoading(false);
+    setError(null);
     if (query.length < 3) {
       setResults(null);
       return;
     }
-    const id = ++seq.current;
+    let stale = false; // weitergetippt oder gelöscht: alte Antwort verwerfen
     const timer = setTimeout(async () => {
       setLoading(true);
-      setError(null);
       try {
         const r = await api.get(`/foods/search?q=${encodeURIComponent(query)}`);
-        if (id === seq.current) setResults(r);
+        if (!stale) setResults(r);
       } catch (err) {
-        if (id === seq.current) setError(err.message);
+        if (!stale) setError(err.message);
       } finally {
-        if (id === seq.current) setLoading(false);
+        if (!stale) setLoading(false);
       }
     }, 700);
-    return () => clearTimeout(timer);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [q]);
 
   async function removeFav(f) {
@@ -274,16 +286,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
 
   // Menge ändern: Nährwerte proportional mitziehen
   function setAmount(idx, value) {
-    setItems((list) =>
-      list.map((it, i) => {
-        if (i !== idx) return it;
-        const g = Number(value);
-        if (!(it.amount_g > 0 && g > 0)) return { ...it, amount_g: value };
-        const f = g / it.amount_g;
-        const r1 = (v) => Math.round(v * f * 10) / 10;
-        return { ...it, amount_g: g, kcal: Math.round(it.kcal * f), protein: r1(it.protein), carbs: r1(it.carbs), fat: r1(it.fat) };
-      })
-    );
+    setItems((list) => list.map((it, i) => (i === idx ? rescale(it, value) : it)));
   }
 
   const sum = items?.reduce((s, i) => s + Number(i.kcal || 0), 0) ?? 0;
@@ -436,7 +439,11 @@ function ScanTab({ onPick }) {
 
   return (
     <>
-      {scanning && <Scanner onDetected={lookup} />}
+      {scanning && (
+        <Suspense fallback={<p className="muted">Kamera startet…</p>}>
+          <Scanner onDetected={lookup} />
+        </Suspense>
+      )}
       {status && <p className="muted">{status}</p>}
       {missing && (
         <>
@@ -532,12 +539,18 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
     return () => clearTimeout(t);
   }, [toast]);
 
+  const saving = useRef(false); // Doppeltipp soll nicht doppelt eintragen
+
   async function save(entries) {
+    if (saving.current) return;
+    saving.current = true;
     try {
       await api.post('/entries', entries.map((e) => ({ ...e, date, meal })));
       onAdded();
     } catch (err) {
       setError(err.message);
+    } finally {
+      saving.current = false;
     }
   }
 
@@ -593,6 +606,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
           {mode.id === 'search' && (
             <SearchTab
               aiEnabled={aiEnabled}
+              meal={meal}
               onPick={(f) => setPicked(f)}
               onQuickAdd={quickAdd}
               onAi={(text, photo) => setMode({ id: 'ai', text, photo })}

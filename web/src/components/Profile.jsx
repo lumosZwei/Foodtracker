@@ -21,18 +21,24 @@ export default function Profile({ data, onSaved, onboarding = false }) {
   const [p, setP] = useState({ ...data.profile, kcalOverride: data.profile.kcalOverride ?? '' });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
-  const set = (k, conv = (v) => v) => (e) => {
+  const set = (k) => (e) => {
     setSaved(false);
-    setP({ ...p, [k]: conv(e.target.value) });
+    setP({ ...p, [k]: e.target.value });
   };
-  const setMacro = (k) => (e) => setP({ ...p, macros: { ...p.macros, [k]: Number(e.target.value) || 0 } });
+  const setMacro = (k) => (e) => {
+    setSaved(false);
+    setP({ ...p, macros: { ...p.macros, [k]: Number(e.target.value) || 0 } });
+  };
   const macroSum = p.macros.protein + p.macros.carbs + p.macros.fat;
 
   async function save(e) {
     e.preventDefault();
     try {
-      const r = await api.put('/profile', { ...p, kcalOverride: Number(p.kcalOverride) || null });
+      // Gewicht nur schicken, wenn es hier geändert wurde: Verlauf oder Apple Health können ein neueres haben
+      const weightKg = Number(p.weightKg) === data.profile.weightKg && !onboarding ? undefined : p.weightKg;
+      const r = await api.put('/profile', { ...p, weightKg, kcalOverride: Number(p.kcalOverride) || null });
       onSaved(r);
+      setP({ ...r.profile, kcalOverride: r.profile.kcalOverride ?? '' });
       setSaved(true);
       setError(null);
     } catch (err) {
@@ -60,15 +66,15 @@ export default function Profile({ data, onSaved, onboarding = false }) {
           </label>
           <label className="field">
             Alter
-            <input type="number" inputMode="numeric" value={p.age} onChange={set('age', Number)} />
+            <input type="number" inputMode="numeric" min="10" max="120" required value={p.age} onChange={set('age')} />
           </label>
           <label className="field">
             Größe (cm)
-            <input type="number" inputMode="numeric" value={p.heightCm} onChange={set('heightCm', Number)} />
+            <input type="number" inputMode="numeric" min="100" max="250" required value={p.heightCm} onChange={set('heightCm')} />
           </label>
           <label className="field">
             Gewicht (kg)
-            <input type="number" inputMode="decimal" step="0.1" value={p.weightKg} onChange={set('weightKg', Number)} />
+            <input type="number" inputMode="decimal" step="0.1" min="20" max="400" required value={p.weightKg} onChange={set('weightKg')} />
           </label>
         </div>
         <label className="field">
@@ -138,7 +144,7 @@ export default function Profile({ data, onSaved, onboarding = false }) {
               <strong>{fmt(t.kcal)} kcal</strong>
             </li>
             <li>
-              <span>Eiweiß / Kohlenhydrate / Fett</span>
+              <span>Eiweiß / Kohlenh. / Fett</span>
               <span>
                 {t.protein} / {t.carbs} / {t.fat} g
               </span>

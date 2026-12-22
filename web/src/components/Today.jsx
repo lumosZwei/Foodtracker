@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { MEALS, addDays, fmt, formatDay, isoDate, mealLabel } from '../util.js';
 import AddFood from './AddFood.jsx';
@@ -8,16 +8,16 @@ import Ring from './Ring.jsx';
 import { Logo, MascotSays } from './Mascot.jsx';
 import { mascotMessage } from '../tips.js';
 
-function MacroBar({ label, short, value, target, className }) {
+function MacroBar({ label, value, target, className }) {
   const pct = target ? Math.min(100, (value / target) * 100) : 0;
   return (
-    <div className="macro" title={`${label}: ${fmt(value)} von ${fmt(target)} g`}>
+    <div className="macro">
+      <span className="muted">{label}</span>
       <div className="bar">
         <div className={`bar-fill ${className}`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="small">
-        <span className="sr-only">{label} </span>
-        <span aria-hidden>{short}</span> {fmt(value)}/{fmt(target)}
+      <span>
+        <strong>{fmt(value)}</strong> / {fmt(target)} g
       </span>
     </div>
   );
@@ -58,18 +58,41 @@ export default function Today({ aiEnabled }) {
   const [seen, setSeen] = useState(() => localStorage.getItem(SEEN_KEY));
   const [error, setError] = useState(null);
 
+  const latest = useRef(date);
+  latest.current = date;
+
   const load = useCallback(async () => {
     try {
-      setDay(await api.get(`/day/${date}`));
+      const d = await api.get(`/day/${date}`);
+      if (latest.current !== date) return; // inzwischen weitergeblättert
+      setDay(d);
       setError(null);
     } catch (err) {
-      setError(err.message);
+      if (latest.current === date) setError(err.message);
     }
   }, [date]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // App wieder im Vordergrund oder online: neu laden, und nach Mitternacht von gestern auf den neuen Tag springen
+  const today = useRef(isoDate());
+  useEffect(() => {
+    const wake = () => {
+      if (document.hidden) return;
+      const before = today.current;
+      today.current = isoDate();
+      if (today.current !== before && date === before) setDate(today.current);
+      else load();
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    return () => {
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
+    };
+  }, [date, load]);
 
   async function copyYesterday(meal) {
     try {
@@ -99,6 +122,7 @@ export default function Today({ aiEnabled }) {
   const t = day?.targets && { ...day.targets, kcal: day.targets.kcal + (day.burned || 0) };
   const totals = day?.totals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const remaining = t ? t.kcal - totals.kcal : 0;
+  const stale = !!day && day.date !== date; // zeigt noch den alten Tag, bis der neue geladen ist: solange nichts antippbar
 
   return (
     <>
@@ -121,134 +145,137 @@ export default function Today({ aiEnabled }) {
       </header>
 
       {error && <p className="error">{error}</p>}
+      {!day && !error && <p className="muted center">Krümel holt dein Tagebuch…</p>}
 
-      {t && (
-        <section className="card summary">
-          <Ring value={totals.kcal} target={t.kcal}>
-            <strong className={remaining < 0 ? 'over' : ''}>{fmt(Math.abs(remaining))}</strong>
-            <span className="muted">{remaining < 0 ? 'kcal zu viel' : 'kcal übrig'}</span>
-          </Ring>
-          <div className="summary-side">
-            <div className="kcal-line">
-              <span className="muted">Gegessen</span>
-              <strong>{fmt(totals.kcal)}</strong>
-            </div>
-            <div className="kcal-line">
-              <span className="muted">Ziel</span>
-              <strong>{fmt(t.kcal)}</strong>
-            </div>
-            {day.burned > 0 && (
-              <div className="kcal-line small">
-                <span className="muted">davon Bewegung</span>
-                <span>🔥 +{fmt(day.burned)}</span>
+      <div className={`day ${stale ? 'stale' : ''}`} inert={stale}>
+        {t && (
+          <section className="card summary">
+            <Ring value={totals.kcal} target={t.kcal}>
+              <strong className={remaining < 0 ? 'over' : ''}>{fmt(Math.abs(remaining))}</strong>
+              <span className="muted">{remaining < 0 ? 'kcal zu viel' : 'kcal übrig'}</span>
+            </Ring>
+            <div className="summary-side">
+              <div className="kcal-line">
+                <span className="muted">Gegessen</span>
+                <strong>{fmt(totals.kcal)}</strong>
               </div>
-            )}
-            {day.steps != null && (
-              <div className="kcal-line small">
-                <span className="muted">Schritte</span>
-                <span>👟 {fmt(day.steps)}</span>
+              <div className="kcal-line">
+                <span className="muted">Ziel</span>
+                <strong>{fmt(t.kcal)}</strong>
               </div>
-            )}
+              {day.burned > 0 && (
+                <div className="kcal-line small">
+                  <span className="muted">davon Bewegung</span>
+                  <span>🔥 +{fmt(day.burned)}</span>
+                </div>
+              )}
+              {day.steps != null && (
+                <div className="kcal-line small">
+                  <span className="muted">Schritte</span>
+                  <span>👟 {fmt(day.steps)}</span>
+                </div>
+              )}
+            </div>
             <div className="macros">
-              <MacroBar label="Eiweiß" short="E" value={totals.protein} target={t.protein} className="protein" />
-              <MacroBar label="Kohlenhydrate" short="K" value={totals.carbs} target={t.carbs} className="carbs" />
-              <MacroBar label="Fett" short="F" value={totals.fat} target={t.fat} className="fat" />
+              <MacroBar label="Eiweiß" value={totals.protein} target={t.protein} className="protein" />
+              <MacroBar label="Kohlenhydrate" value={totals.carbs} target={t.carbs} className="carbs" />
+              <MacroBar label="Fett" value={totals.fat} target={t.fat} className="fat" />
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {day && t && (() => {
-        const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate(), trained: day.trained });
-        // Krümel meldet sich nur, wenn er etwas Neues zu sagen hat
-        const id = `${date}|${msg.text}`;
-        if (seen === id) return null;
-        const dismiss = () => {
-          localStorage.setItem(SEEN_KEY, id);
-          setSeen(id);
-        };
-        return (
-          <MascotSays key={msg.mood + msg.text} mood={msg.mood} size={64} bounce={false}>
-            <button className="bubble-close" onClick={dismiss} aria-label="Krümels Hinweis ausblenden">
-              ✕
-            </button>
-            {msg.text}
-            {day.streak >= 2 && date === isoDate() && (
-              <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
-            )}
-            {totals.protein < t.protein * 0.9 && (day.trained || totals.kcal > t.kcal * 0.3) && (
-              <button className="link bubble-extra" onClick={() => setSnacks(true)}>
-                💪 Protein-Snack-Ideen aus dem Supermarkt
+        {day && t && (() => {
+          const msg = mascotMessage({ totals, targets: t, entries: day.entries, isToday: date === isoDate(), trained: day.trained });
+          // Krümel meldet sich nur, wenn er etwas Neues zu sagen hat
+          const id = `${date}|${msg.text}`;
+          if (seen === id) return null;
+          const dismiss = () => {
+            localStorage.setItem(SEEN_KEY, id);
+            setSeen(id);
+          };
+          return (
+            <MascotSays key={msg.mood + msg.text} mood={msg.mood} size={64} bounce={false}>
+              <button className="bubble-close" onClick={dismiss} aria-label="Krümels Hinweis ausblenden">
+                ✕
               </button>
-            )}
-          </MascotSays>
-        );
-      })()}
-
-      {t && <WaterCard date={date} ml={day.water} target={t.water} onChange={(ml) => setDay({ ...day, water: ml })} />}
-
-      {MEALS.map((m) => {
-        const entries = day?.entries.filter((e) => e.meal === m.id) ?? [];
-        const kcal = entries.reduce((s, e) => s + e.kcal, 0);
-        const menu = (
-          <details className="user-actions meal-menu">
-            <summary aria-label={`Mehr zu ${m.label}`}>⋯</summary>
-            <div>
-              {entries.length > 0 && (
-                <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; saveFavorite(m.id, entries); }}>
-                  ⭐ Als Favorit speichern
+              {msg.text}
+              {day.streak >= 2 && date === isoDate() && (
+                <span className="bubble-extra">🌰 {day.streak} Tage in Folge! Mein Vorrat wächst.</span>
+              )}
+              {totals.protein < t.protein * 0.9 && (day.trained || totals.kcal > t.kcal * 0.3) && (
+                <button className="link bubble-extra" onClick={() => setSnacks(true)}>
+                  💪 Protein-Snack-Ideen aus dem Supermarkt
                 </button>
               )}
-              <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; copyYesterday(m.id); }}>
-                ↺ Wie gestern
-              </button>
-            </div>
-          </details>
-        );
-        const add = (
-          <button className={`add ${entries.length ? '' : 'ghost'}`} onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
-            +
-          </button>
-        );
-        if (!entries.length)
+            </MascotSays>
+          );
+        })()}
+
+        {t && <WaterCard date={date} ml={day.water} target={t.water} onChange={(ml) => setDay((d) => (d.date === date ? { ...d, water: ml } : d))} />}
+
+        {day && MEALS.map((m) => {
+          const entries = day?.entries.filter((e) => e.meal === m.id) ?? [];
+          const kcal = entries.reduce((s, e) => s + e.kcal, 0);
+          const menu = (
+            <details className="user-actions meal-menu">
+              <summary aria-label={`Mehr zu ${m.label}`}>⋯</summary>
+              <div>
+                {entries.length > 0 && (
+                  <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; saveFavorite(m.id, entries); }}>
+                    ⭐ Als Favorit speichern
+                  </button>
+                )}
+                <button className="link" onClick={(ev) => { ev.currentTarget.closest('details').open = false; copyYesterday(m.id); }}>
+                  ↺ Wie gestern
+                </button>
+              </div>
+            </details>
+          );
+          const add = (
+            <button className={`add ${entries.length ? '' : 'ghost'}`} onClick={() => setAdding({ meal: m.id, mode: 'search' })} aria-label={`${m.label} hinzufügen`}>
+              +
+            </button>
+          );
+          if (!entries.length)
+            return (
+              <section key={m.id} className="card meal empty">
+                <div className="meal-head">
+                  <h2>
+                    {m.label} <span className="muted small">· noch leer</span>
+                  </h2>
+                  {menu}
+                  {add}
+                </div>
+              </section>
+            );
           return (
-            <section key={m.id} className="card meal empty">
+            <section key={m.id} className="card meal">
               <div className="meal-head">
                 <h2>
-                  {m.label} <span className="muted small">· noch leer</span>
+                  {m.label}
                 </h2>
+                <span className="muted">{fmt(kcal)} kcal</span>
                 {menu}
                 {add}
               </div>
+              {entries.map((e) => (
+                <button key={e.id} className="entry" onClick={() => setEditing(e)}>
+                  <div className="entry-main">
+                    <span className="entry-name">
+                      {e.name}
+                      {e.source === 'ai' && <span className="badge">KI</span>}
+                    </span>
+                    <span className="muted small">
+                      {[e.brand, e.amount_g ? `${fmt(e.amount_g)} g` : null].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                  <span className="entry-kcal">{fmt(e.kcal)}</span>
+                </button>
+              ))}
             </section>
           );
-        return (
-          <section key={m.id} className="card meal">
-            <div className="meal-head">
-              <h2>
-                {m.label}
-              </h2>
-              <span className="muted">{fmt(kcal)} kcal</span>
-              {menu}
-              {add}
-            </div>
-            {entries.map((e) => (
-              <button key={e.id} className="entry" onClick={() => setEditing(e)}>
-                <div className="entry-main">
-                  <span className="entry-name">
-                    {e.name}
-                    {e.source === 'ai' && <span className="badge">KI</span>}
-                  </span>
-                  <span className="muted small">
-                    {[e.brand, e.amount_g ? `${fmt(e.amount_g)} g` : null].filter(Boolean).join(' · ')}
-                  </span>
-                </div>
-                <span className="entry-kcal">{fmt(e.kcal)}</span>
-              </button>
-            ))}
-          </section>
-        );
-      })}
+        })}
+      </div>
 
       {adding && (
         <AddFood

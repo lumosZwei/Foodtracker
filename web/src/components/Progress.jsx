@@ -38,11 +38,13 @@ export function LineChart({ points, height = 160, label = 'Gewichtsverlauf', emp
 
 function KcalBars({ days, target }) {
   const max = Math.max(target * 1.3, ...days.map((d) => d.kcal));
+  const over = (d) => d.kcal > target + (d.burned || 0); // Bewegung erhöht das Ziel, wie im Tagebuch
   return (
     <div className="kcal-bars">
       {days.map((d) => (
         <div key={d.date} className="kcal-bar-col" title={`${d.date}: ${fmt(d.kcal)} kcal`}>
-          <div className={`kcal-bar ${d.kcal > target ? 'over' : ''} ${d.kcal ? '' : 'empty'}`} style={{ height: `${(d.kcal / max) * 120}px` }} />
+          {d.kcal > 0 && <span className="kcal-num muted">{fmt(d.kcal)}</span>}
+          <div className={`kcal-bar ${over(d) ? 'over' : ''} ${d.kcal ? '' : 'empty'}`} style={{ height: `${(d.kcal / max) * 120}px` }} />
           <span className="small muted">{new Date(`${d.date}T12:00`).toLocaleDateString('de-DE', { weekday: 'narrow' })}</span>
         </div>
       ))}
@@ -51,7 +53,7 @@ function KcalBars({ days, target }) {
   );
 }
 
-export default function Progress({ targets }) {
+export default function Progress({ targets, onWeight }) {
   const [weights, setWeights] = useState([]);
   const [history, setHistory] = useState([]);
   const [kg, setKg] = useState('');
@@ -77,7 +79,9 @@ export default function Progress({ targets }) {
     try {
       await api.post('/weights', { date, kg: Number(String(kg).replace(',', '.')) });
       setKg('');
+      setError(null);
       load();
+      onWeight();
     } catch (err) {
       setError(err.message);
     }
@@ -137,20 +141,20 @@ export default function Progress({ targets }) {
           )}
         </div>
         <LineChart points={weights.slice(-60)} />
-        <form className="row" onSubmit={addWeight}>
-          <input type="date" value={date} max={isoDate()} onChange={(e) => setDate(e.target.value)} />
-          <input type="text" inputMode="decimal" placeholder="kg" value={kg} onChange={(e) => setKg(e.target.value)} required />
+        <form className="row weight-row" onSubmit={addWeight}>
+          <input type="date" aria-label="Datum" value={date} max={isoDate()} onChange={(e) => setDate(e.target.value)} />
+          <input type="text" inputMode="decimal" placeholder="kg" aria-label="Gewicht in kg" value={kg} onChange={(e) => setKg(e.target.value)} required />
           <button className="primary">Speichern</button>
         </form>
         <ul className="list compact">
-          {[...weights].reverse().slice(0, 10).map((w) => (
+          {[...weights].reverse().slice(0, 5).map((w) => (
             <li key={w.date}>
               <span>{new Date(`${w.date}T12:00`).toLocaleDateString('de-DE')}</span>
               <span>
                 {fmt(w.kg, 1)} kg
                 <button
                   className="link small"
-                  onClick={() => api.del(`/weights/${w.date}`).then(load, (err) => setError(err.message))}
+                  onClick={() => api.del(`/weights/${w.date}`).then(() => { load(); onWeight(); }, (err) => setError(err.message))}
                   aria-label="Löschen"
                 >
                   ✕

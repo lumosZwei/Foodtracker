@@ -74,7 +74,10 @@ function cleanEntry(body, partial = false) {
     if (body[k] !== undefined) e[k] = body[k] ? String(body[k]).slice(0, 120) : null;
   }
   for (const k of ['amount_g', 'kcal_100', 'protein_100', 'carbs_100', 'fat_100']) {
-    if (body[k] !== undefined) e[k] = num(body[k]);
+    if (body[k] !== undefined) {
+      e[k] = num(body[k]);
+      if (e[k] !== null && !(Number.isFinite(e[k]) && e[k] >= 0)) throw new Error(`Ungültiger Wert für ${k}`);
+    }
   }
   for (const k of ['kcal', 'protein', 'carbs', 'fat']) {
     if (!partial || body[k] !== undefined) {
@@ -99,6 +102,13 @@ const userProfile = (u) => {
   const stored = u.profile ? JSON.parse(u.profile) : null;
   return { profile: { ...DEFAULT_PROFILE, ...(stored || {}) }, configured: !!stored };
 };
+
+const profileView = (u) => {
+  const { profile, configured } = userProfile(u);
+  return { profile, targets: computeTargets(profile), configured };
+};
+
+const PROFILE_LIMITS = { age: [10, 120, 'Alter'], heightCm: [100, 250, 'Größe'], weightKg: [20, 400, 'Gewicht'] };
 
 export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProducts = searchProducts, fetchProduct = getProduct, parseMeal = parseMealText, readLabel = parseLabel }) {
   const app = new Hono();
@@ -173,10 +183,12 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   // --- Sitzung & Anmeldung (ohne Login erreichbar) ---
   app.get('/api/session', async (c) => {
     const u = c.get('user');
+    const [users, open] = await Promise.all([u ? 1 : userCount(), signupOpen()]);
     return c.json({
       user: u ? publicUser(u) : null,
-      needsSetup: (await userCount()) === 0,
-      signupOpen: await signupOpen(),
+      profile: u ? profileView(u) : null, // spart der App beim Start eine zweite Anfrage
+      needsSetup: users === 0,
+      signupOpen: open,
       aiEnabled: !!env.DEEPSEEK_API_KEY,
     });
   });
@@ -317,22 +329,24 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   });
 
   // --- Profil & Ziele ---
-  app.get('/api/profile', async (c) => {
-    const { profile, configured } = userProfile(await freshUser(uid(c)));
-    return c.json({ profile, targets: computeTargets(profile), configured });
-  });
+  app.get('/api/profile', (c) => c.json(profileView(c.get('user'))));
 
   app.put('/api/profile', async (c) => {
     const body = await c.req.json().catch(() => ({}));
-    const p = { ...userProfile(await freshUser(uid(c))).profile };
+    const p = userProfile(c.get('user')).profile;
     if (['male', 'female'].includes(body.sex)) p.sex = body.sex;
-    for (const k of ['age', 'heightCm', 'weightKg']) if (Number(body[k]) > 0) p[k] = Number(body[k]);
+    for (const [k, [min, max, label]] of Object.entries(PROFILE_LIMITS)) {
+      if (body[k] === undefined) continue;
+      const v = Number(body[k]);
+      if (!(v >= min && v <= max)) return c.json({ error: `${label}: ${min} bis ${max}` }, 400);
+      p[k] = v;
+    }
     if (body.activity in ACTIVITY) p.activity = body.activity;
     if (body.goal in GOALS) p.goal = body.goal;
     if (body.kcalOverride !== undefined) p.kcalOverride = Number(body.kcalOverride) > 0 ? Number(body.kcalOverride) : null;
     if (body.macros) {
       const m = { protein: +body.macros.protein || 0, carbs: +body.macros.carbs || 0, fat: +body.macros.fat || 0 };
-      if (Math.round(m.protein + m.carbs + m.fat) !== 100) return c.json({ error: 'Makros müssen zusammen 100 % ergeben' }, 400);
+      if (Math.min(m.protein, m.carbs, m.fat) < 0 || Math.round(m.protein + m.carbs + m.fat) !== 100) return c.json({ error: 'Makros müssen zusammen 100 % ergeben' }, 400);
       p.macros = m;
     }
     await db.run('UPDATE users SET profile = ? WHERE id = ?', JSON.stringify(p), uid(c));
@@ -343,15 +357,17 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   app.get('/api/day/:date', async (c) => {
     const date = c.req.param('date');
     if (!DATE_RE.test(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
-    const entries = await db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date);
-    const { profile } = userProfile(await freshUser(uid(c)));
-    const streak = await computeStreak(db, uid(c), date);
-    const water = (await db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date))?.ml ?? 0;
-    const { burned: gymKcal, trained } = await gymDay(db, uid(c), date);
-    const health = await healthDay(db, uid(c), date);
+    // Gleichzeitig statt nacheinander: jede Abfrage ist auf D1 ein eigener Weg übers Netz
+    const [entries, streak, water, { burned: gymKcal, trained }, health] = await Promise.all([
+      db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date),
+      computeStreak(db, uid(c), date),
+      db.get('SELECT ml FROM water WHERE user_id = ? AND date = ?', uid(c), date),
+      gymDay(db, uid(c), date),
+      healthDay(db, uid(c), date),
+    ]);
     // Apple zählt eingetragenes Training in den aktiven kcal schon mit: das Größere nehmen, nicht addieren
     const burned = Math.max(gymKcal, health?.active_kcal ?? 0);
-    return c.json({ date, entries, totals: sumEntries(entries), targets: computeTargets(profile), streak, water, burned, trained, steps: health?.steps ?? null });
+    return c.json({ date, entries, totals: sumEntries(entries), targets: profileView(c.get('user')).targets, streak, water: water?.ml ?? 0, burned, trained, steps: health?.steps ?? null });
   });
 
   // --- Wasser ---
@@ -447,13 +463,15 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     return r.changes ? c.body(null, 204) : c.json({ error: 'Nicht gefunden' }, 404);
   });
 
-  // Zuletzt gegessene Lebensmittel (für Schnellauswahl)
+  // Zuletzt gegessene Lebensmittel (für Schnellauswahl). Mit ?meal= kommt zuerst, was es zu dieser Mahlzeit in den letzten 30 Tagen gab.
   app.get('/api/recent', async (c) => {
     const rows = await db.all(
       `SELECT name, brand, barcode, amount_g, kcal, protein, carbs, fat,
               kcal_100, protein_100, carbs_100, fat_100, source, MAX(id) AS last_id, COUNT(*) AS times
-       FROM entries WHERE user_id = ? GROUP BY lower(name), coalesce(brand, '') ORDER BY last_id DESC LIMIT 30`,
-      uid(c)
+       FROM entries WHERE user_id = ? GROUP BY lower(name), coalesce(brand, '')
+       ORDER BY SUM(meal = ? AND date >= date('now', '-30 days')) > 0 DESC, last_id DESC LIMIT 150`,
+      uid(c),
+      c.req.query('meal') || ''
     );
     return c.json(rows);
   });

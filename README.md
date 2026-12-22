@@ -17,7 +17,7 @@ Mahlzeiten trägt man über die Lebensmittelsuche, per Barcode-Scan oder in frei
 - Drei Bereiche: Tagebuch, Verlauf (mit Training) und Profil
 - Tagebuch mit Frühstück, Mittag, Abend und Snacks, dazu Kalorienring, Makro-Balken und Wasserzähler
 - Kalorienziel aus Größe, Gewicht, Alter, Aktivität und Ziel (Mifflin-St Jeor). Ziel und Makroverteilung lassen sich auch selbst festlegen.
-- Ein Suchfeld zum Eintragen: Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel und gespeicherte Lieblingsmahlzeiten. Suchergebnisse speichert der Server 7 Tage zwischen, damit das Limit von Open Food Facts reicht und bei einem Ausfall alte Treffer kommen.
+- Ein Suchfeld zum Eintragen: Lebensmittelsuche über [Open Food Facts](https://world.openfoodfacts.org), zuletzt gegessene Lebensmittel (was zur Mahlzeit passt, steht oben) und gespeicherte Lieblingsmahlzeiten. Suchergebnisse speichert der Server 7 Tage zwischen, damit das Limit von Open Food Facts reicht und bei einem Ausfall alte Treffer kommen.
 - Barcode-Scanner über die Handykamera (EAN-13 und EAN-8), auch ohne native Browser-Unterstützung dank ZXing als WebAssembly. Ein Code zählt erst nach drei gleichen Treffern mit gültiger Prüfziffer.
 - Kennt Open Food Facts einen Barcode nicht, fotografiert man die Nährwerttabelle. Die KI liest sie ab und die App merkt sich das Produkt unter dem Barcode.
 - KI-Eingabe per Text, Sprache oder Foto vom Teller. Die Vorschläge lassen sich vor dem Speichern bearbeiten.
@@ -49,7 +49,7 @@ flowchart LR
 | --- | --- |
 | `web/` | React 19 und Vite, als PWA mit Service Worker |
 | `server/` | [Hono](https://hono.dev) als Cloudflare Worker mit D1. Lokal läuft derselbe Code mit Node.js und SQLite. |
-| `server/test/` | 37 Tests mit dem eingebauten Test-Runner von Node |
+| `server/test/` | 44 Tests mit dem eingebauten Test-Runner von Node |
 | `.github/workflows/` | CI (Tests und Build bei jedem Push) und ein stündlicher Erreichbarkeits-Check |
 
 ## Entscheidungen

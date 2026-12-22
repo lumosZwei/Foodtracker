@@ -25,7 +25,7 @@ export default function App() {
     try {
       const s = await api.get('/session');
       setSession(s);
-      setProfile(s.user ? await api.get('/profile') : null);
+      setProfile(s.profile);
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -38,12 +38,35 @@ export default function App() {
     return () => window.removeEventListener('bissen:unauthorized', load);
   }, [load]);
 
+  // Offene ⋯-Menüs schließen, wenn man daneben tippt
+  useEffect(() => {
+    const close = (e) => document.querySelectorAll('.user-actions[open]').forEach((d) => d.contains(e.target) || (d.open = false));
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, []);
+
+  // Neues Gewicht ändert auf dem Server auch Profil und Tagesziel
+  const refreshProfile = () => api.get('/profile').then(setProfile, () => {});
+
+  const goTo = (id) => {
+    setTab(id);
+    window.scrollTo(0, 0);
+  };
+
   const loggedOut = () => {
     setTab('today');
     load();
   };
 
-  if (error) return <div className="center-screen error">Server nicht erreichbar: {error}</div>;
+  if (error)
+    return (
+      <div className="center-screen">
+        <MascotSays mood="sleepy" bounce={false}>{error}</MascotSays>
+        <button className="primary" onClick={load}>
+          Noch mal versuchen
+        </button>
+      </div>
+    );
   if (!session) return <div className="center-screen muted">Krümel wacht auf…</div>;
   if (!session.user) return <Login session={session} onLogin={load} />;
   if (!profile) return <div className="center-screen muted">Lädt…</div>;
@@ -78,7 +101,7 @@ export default function App() {
               🏋️ Training
             </button>
           </div>
-          {sub === 'gym' ? <Gym /> : <Progress targets={profile.targets} />}
+          {sub === 'gym' ? <Gym /> : <Progress targets={profile.targets} onWeight={refreshProfile} />}
         </>
       )}
       {tab === 'profile' && (
@@ -89,7 +112,7 @@ export default function App() {
       )}
       <nav className="tabbar">
         {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+          <button key={t.id} className={tab === t.id ? 'active' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => goTo(t.id)}>
             <span aria-hidden>{t.icon}</span>
             {t.label}
           </button>
