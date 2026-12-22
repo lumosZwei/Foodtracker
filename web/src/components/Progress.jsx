@@ -39,7 +39,7 @@ function LineChart({ points, height = 160 }) {
 
 function KcalBars({ days, target }) {
   const max = Math.max(target * 1.3, ...days.map((d) => d.kcal));
-  const over = (d) => d.kcal > target + (d.burned || 0); // Bewegung erhöht das Ziel, wie im Tagebuch
+  const over = (d) => d.kcal > target;
   return (
     <div className="kcal-bars">
       {days.map((d) => (
