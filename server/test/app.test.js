@@ -525,6 +525,7 @@ test('KI-Endpunkt schlägt Marken nach und übersteht einen Ausfall der Datenban
     fetchProducts: async (q) => {
       asked.push(q);
       if (q.includes('kaputt')) throw new Error('OFF 503');
+      if (q === 'ehrmann skyr') return [];
       return [{ name: 'Skyr Natur', brand: 'Ehrmann', kcal_100: 62, protein_100: 11, carbs_100: 4, fat_100: 0.2, barcode: '1' }];
     },
     parseMeal: async () => ({
@@ -540,5 +541,5 @@ test('KI-Endpunkt schlägt Marken nach und übersteht einen Ausfall der Datenban
   await req('/api/auth/register', { method: 'POST', body: { username: 'lukas', password: 'geheim123' } });
   const r = await (await req('/api/ai/parse', { method: 'POST', body: { text: 'egal' } })).json();
   assert.deepEqual(r.items.map((i) => i.kcal), [124, 200, 80]);
-  assert.deepEqual(asked, ['ehrmann skyr', 'kaputt riegel']);
+  assert.deepEqual(asked, ['ehrmann skyr', 'kaputt riegel', 'ehrmann']);
 });

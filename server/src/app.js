@@ -142,7 +142,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
 
   /** Markenprodukte aus der KI-Antwort in Open Food Facts nachschlagen. Klappt das nicht, bleibt die Schätzung. */
   async function withProducts(result) {
-    let left = 4; // Open Food Facts erlaubt nur 10 Suchen pro Minute
+    let left = 4; // je bis zu 2 Suchen, Open Food Facts erlaubt nur 10 pro Minute
     const items = await Promise.all(
       result.items.map(async (item) => {
         if (!item.brand || left-- <= 0) return item;
@@ -150,7 +150,12 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
         let timer;
         const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('Zeitlimit')), OFF_WAIT_MS)));
         try {
-          return matchProduct(item, await Promise.race([searchFoods(searchKey(name)), timeout]));
+          // Mit genauer Sorte findet die Suche oft nichts ("Ehrmann Skyr Natur"), dann in den Produkten der Marke schauen
+          for (const q of [name, item.brand]) {
+            const match = matchProduct(item, await Promise.race([searchFoods(searchKey(q)), timeout]));
+            if (match !== item) return match;
+          }
+          return item;
         } catch {
           return item;
         } finally {
