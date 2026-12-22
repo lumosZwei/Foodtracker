@@ -45,10 +45,10 @@ Ist auf dem Bild kein Essen zu sehen, antworte mit leerer items-Liste und erklä
 
 /** Bild als data:-URL (jpeg/png/webp/gif, base64). Gibt die URL zurück oder wirft. */
 export function checkImage(image) {
+  if (image?.length > 8_000_000) throw new AiError('Das Bild ist zu groß.', 413);
   if (typeof image !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(image)) {
     throw new AiError('Ungültiges Bild', 400);
   }
-  if (image.length > 8_000_000) throw new AiError('Das Bild ist zu groß.', 413);
   return image;
 }
 
@@ -67,7 +67,7 @@ async function askDeepSeek(env, system, userContent, image) {
       body: JSON.stringify({
         model,
         temperature: 0.2,
-        max_tokens: 1200,
+        max_tokens: 3000, // 1200 schnitt lange Mahlzeiten ab; bezahlt wird nur, was wirklich kommt
         // shortcut: json_object ist für Bildanfragen nicht dokumentiert, daher dort weggelassen und Codeblöcke unten abgestreift
         ...(image ? {} : { response_format: { type: 'json_object' } }),
         messages: [
@@ -79,12 +79,14 @@ async function askDeepSeek(env, system, userContent, image) {
     });
   } catch (err) {
     console.error('DeepSeek nicht erreichbar:', err.message);
-    throw new AiError(`DeepSeek nicht erreichbar: ${err.message}`);
+    throw new AiError(err.name === 'TimeoutError' ? 'Die KI braucht gerade zu lange. Versuch es gleich noch mal.' : 'Die KI ist gerade nicht erreichbar. Versuch es gleich noch mal.');
   }
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
     console.error(`DeepSeek-Fehler ${res.status} (${model}):`, detail.slice(0, 500));
-    throw new AiError(`DeepSeek-Fehler ${res.status}: ${detail.slice(0, 200)}`, res.status === 401 ? 503 : 502);
+    // Details nur ins Log: die Antwort kann Teile des API-Keys enthalten
+    const msg = { 401: 'Der DeepSeek-Key ist ungültig.', 402: 'Das DeepSeek-Guthaben ist aufgebraucht.', 429: 'Die KI ist gerade überlastet. Versuch es gleich noch mal.' }[res.status];
+    throw new AiError(msg || `Die KI meldet einen Fehler (${res.status}). Versuch es gleich noch mal.`, res.status === 401 ? 503 : 502);
   }
   const data = await res.json();
   const content = (data.choices?.[0]?.message?.content || '').replace(/^\s*```(?:json)?|```\s*$/g, '');
@@ -92,7 +94,7 @@ async function askDeepSeek(env, system, userContent, image) {
     return { parsed: JSON.parse(content), usage: data.usage ?? null };
   } catch {
     console.error('DeepSeek ohne gültiges JSON:', content.slice(0, 300));
-    throw new AiError('DeepSeek hat kein gültiges JSON geliefert.');
+    throw new AiError('Die KI-Antwort war unvollständig. Versuch es noch mal oder beschreib weniger auf einmal.');
   }
 }
 

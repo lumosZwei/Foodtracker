@@ -23,4 +23,7 @@ export async function weeklyJob(db, kv) {
     await kv.put(`backup-${new Date().toISOString().slice(0, 10)}.sql`, await dumpSql(db), { expirationTtl: 60 * 60 * 24 * 60 });
   }
   await db.run('DELETE FROM rate_limits WHERE first < unixepoch() - 86400');
+  // Alte Caches löschen. Selbst abfotografierte Nährwerttabellen bleiben.
+  await db.run("DELETE FROM searches WHERE fetched_at < datetime('now', '-30 days')");
+  await db.run("DELETE FROM foods WHERE fetched_at < datetime('now', '-30 days') AND json_extract(json, '$.source') IS NOT 'label'");
 }

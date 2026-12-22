@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
+import { dumpSql, weeklyJob } from '../src/backup.js';
 import { createApp } from '../src/app.js';
 import { computeTargets } from '../src/nutrition.js';
 import { normalizeProduct, getProduct } from '../src/off.js';
-import { sanitizeItems, sanitizeLabel } from '../src/ai.js';
+import { parseMealText, sanitizeItems, sanitizeLabel } from '../src/ai.js';
 import { validGtin } from '../../web/src/gtin.js';
+import { rescale } from '../../web/src/util.js';
 
 function client(app) {
   let cookie = '';
@@ -445,7 +447,6 @@ test('Gym: fremde Sätze lassen sich nicht löschen', async () => {
 });
 
 test('Backup lässt sich in eine leere Datenbank einspielen', async () => {
-  const { dumpSql, weeklyJob } = await import('../src/backup.js');
   const { db, req } = setup();
   await req('/api/entries', { method: 'POST', body: { date: '2026-12-01', meal: 'lunch', name: "Bauer's Brot", kcal: 250 } });
   await req('/api/weights', { method: 'POST', body: { date: '2026-12-01', kg: 80 } });
@@ -509,4 +510,52 @@ test('Apple Health: Schlüssel, Übertragung per Kurzbefehl, Anzeige im Tagebuch
   const { key: key2 } = await (await req('/api/health/key', { method: 'POST' })).json();
   assert.equal((await send({ steps: 1 }, key)).status, 401);
   assert.equal((await send({ steps: 1 }, key2)).status, 200);
+});
+
+test('Sitzung liefert Profil und Ziele gleich mit', async () => {
+  const { app, req } = setup();
+  await req('/api/profile', { method: 'PUT', body: { weightKg: 90 } });
+  const s = await (await req('/api/session')).json();
+  assert.deepEqual(s.profile, await (await req('/api/profile')).json());
+  assert.equal((await (await client(app)('/api/session')).json()).profile, null);
+});
+
+test('Profil lehnt unmögliche Werte ab', async () => {
+  const { req } = setup();
+  for (const body of [{ age: 0 }, { heightCm: 18 }, { weightKg: 'abc' }, { macros: { protein: 150, carbs: -50, fat: 0 } }]) {
+    assert.equal((await req('/api/profile', { method: 'PUT', body })).status, 400);
+  }
+});
+
+test('Zuletzt gegessen: Passendes zur Mahlzeit zuerst', async () => {
+  const { req } = setup();
+  const today = new Date().toISOString().slice(0, 10);
+  const e = (meal, name) => ({ date: today, meal, name, kcal: 100 });
+  await req('/api/entries', { method: 'POST', body: [e('breakfast', 'Müsli'), e('lunch', 'Nudeln'), e('dinner', 'Brot')] });
+  const names = async (q) => (await (await req(`/api/recent${q}`)).json()).map((r) => r.name);
+  assert.deepEqual(await names('?meal=breakfast'), ['Müsli', 'Brot', 'Nudeln']);
+  assert.deepEqual(await names(''), ['Brot', 'Nudeln', 'Müsli']);
+});
+
+test('KI-Fehler geben keine Details des Anbieters weiter', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('Your api key: ****abcd is invalid', { status: 401 }));
+  t.mock.method(console, 'error', () => {});
+  await assert.rejects(parseMealText('Brot', { DEEPSEEK_API_KEY: 'x' }), (err) => err.status === 503 && !/abcd/.test(err.message));
+});
+
+test('Wöchentlicher Lauf löscht alte Caches, aber keine abfotografierten Tabellen', async () => {
+  const { db } = base();
+  const old = "datetime('now', '-40 days')";
+  await db.run(`INSERT INTO searches (q, json, fetched_at) VALUES ('alt', '[]', ${old}), ('neu', '[]', datetime('now'))`);
+  await db.run(`INSERT INTO foods (barcode, json, fetched_at) VALUES ('1', '{"source":"off"}', ${old}), ('2', '{"source":"label"}', ${old}), ('3', '{"source":"off"}', datetime('now'))`);
+  await weeklyJob(db, null);
+  assert.deepEqual((await db.all('SELECT q FROM searches')).map((r) => r.q), ['neu']);
+  assert.deepEqual((await db.all('SELECT barcode FROM foods ORDER BY barcode')).map((r) => r.barcode), ['2', '3']);
+});
+
+test('KI-Menge ändern: Löschen und Neutippen verfälscht die Nährwerte nicht', () => {
+  let it = { name: 'Brötchen', amount_g: 60, kcal: 150, protein: 6, carbs: 26, fat: 2 };
+  for (const v of ['6', '', '1', '12', '120']) it = rescale(it, v);
+  assert.deepEqual([it.amount_g, it.kcal, it.protein, it.carbs, it.fat], ['120', 300, 12, 52, 4]);
+  assert.equal(rescale(it, '').kcal, 150);
 });

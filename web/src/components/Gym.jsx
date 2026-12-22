@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { addDays, fmt, formatDay, isoDate } from '../util.js';
 import { ACTIVITIES, CARB_PLANS, EXERCISES, activityOf } from '../gym.js';
@@ -99,9 +99,14 @@ export default function Gym() {
   const [snacks, setSnacks] = useState(false);
   const [error, setError] = useState(null);
 
+  const latest = useRef(date);
+  latest.current = date;
+  const busy = useRef(false); // Doppeltipp soll nicht doppelt speichern
+
   const load = useCallback(async () => {
     try {
       const [d, u] = await Promise.all([api.get(`/gym/day/${date}`), api.get('/gym/exercises')]);
+      if (latest.current !== date) return; // inzwischen weitergeblättert
       setDay(d);
       setUsed(u);
       setChosen((c) => c || u[0]?.exercise || '');
@@ -112,12 +117,17 @@ export default function Gym() {
   }, [date]);
 
   useEffect(() => {
+    setSay(null);
     load();
   }, [load]);
 
   useEffect(() => {
     if (!chosen) return;
-    api.get(`/gym/exercise?name=${encodeURIComponent(chosen)}`).then(setHistory, (err) => setError(err.message));
+    let stale = false;
+    api.get(`/gym/exercise?name=${encodeURIComponent(chosen)}`).then((h) => stale || setHistory(h), (err) => setError(err.message));
+    return () => {
+      stale = true;
+    };
   }, [chosen, day]);
 
   // Übung gewählt: letzten Satz als Vorschlag übernehmen
@@ -128,6 +138,8 @@ export default function Gym() {
 
   async function addSet(e) {
     e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
     try {
       const row = await api.post('/gym/sets', { date, exercise: set.exercise, reps: toNum(set.reps), kg: toNum(set.kg || 0) });
       setSay(
@@ -139,17 +151,23 @@ export default function Gym() {
       load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      busy.current = false;
     }
   }
 
   async function addActivity(e) {
     e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
     try {
       const row = await api.post('/gym/activities', { date, type: act.type, minutes: toNum(act.minutes) });
       setSay({ mood: 'wow', text: `${activityOf(row.type).label}: rund ${fmt(row.kcal)} kcal verbrannt. Die kommen heute oben auf dein Ziel drauf.` });
       load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      busy.current = false;
     }
   }
 
@@ -206,7 +224,7 @@ export default function Gym() {
       <section className="card">
         <div className="card-head">
           <h2>🏋️ Übungen</h2>
-          <span className="muted">{day?.sets.length ?? 0} Sätze</span>
+          <span className="muted">{day?.sets.length ?? 0} {day?.sets.length === 1 ? 'Satz' : 'Sätze'}</span>
         </div>
         {groups.length === 0 && <p className="meal-empty">Noch keine Sätze. Übung wählen, Wiederholungen und Gewicht eintragen.</p>}
         {groups.map((g) => (
@@ -267,7 +285,7 @@ export default function Gym() {
             </li>
           ))}
         </ul>
-        <form className="row" onSubmit={addActivity}>
+        <form className="row activity-row" onSubmit={addActivity}>
           <select aria-label="Aktivität" value={act.type} onChange={(e) => setAct({ ...act, type: e.target.value })}>
             {ACTIVITIES.map((a) => (
               <option key={a.id} value={a.id}>

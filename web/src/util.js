@@ -29,6 +29,14 @@ export function formatDay(iso) {
 export const fmt = (n, digits = 0) =>
   (Number(n) || 0).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 
+/** Menge eines KI-Vorschlags ändern. Rechnet immer von der ersten Schätzung aus, damit Löschen und Neutippen nichts verfälscht. */
+export function rescale(item, value) {
+  const base = item.base ?? item;
+  const f = base.amount_g > 0 && Number(value) > 0 ? Number(value) / base.amount_g : 1;
+  const r1 = (v) => Math.round(v * f * 10) / 10;
+  return { ...item, base, amount_g: value, kcal: Math.round(base.kcal * f), protein: r1(base.protein), carbs: r1(base.carbs), fat: r1(base.fat) };
+}
+
 /** Nährwerte für eine Menge aus Werten pro 100 g berechnen */
 export function scale(food, grams) {
   const f = grams / 100;

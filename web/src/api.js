@@ -4,6 +4,8 @@ async function request(method, path, body) {
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
+  }).catch(() => {
+    throw new Error('Keine Verbindung. Prüf dein Internet und versuch es noch mal.');
   });
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));

@@ -27,7 +27,7 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
         importScripts: ['push-sw.js'], // Erinnerungen
-        globPatterns: ['**/*.{js,css,html,svg,png,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,wasm}', 'assets/nunito-latin-wght*.woff2'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),

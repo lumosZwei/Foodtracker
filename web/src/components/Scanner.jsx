@@ -44,7 +44,7 @@ export default function Scanner({ onDetected }) {
           video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
-        if (stopped) return;
+        if (stopped) return stream.getTracks().forEach((t) => t.stop()); // schon geschlossen: Kamera wieder aus
         const video = videoRef.current;
         video.srcObject = stream;
         await video.play();

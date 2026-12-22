@@ -30,7 +30,7 @@ export default function EditEntry({ entry, onClose, onChanged }) {
     }
   }
 
-  const setV = (k) => (e) => setVals({ ...vals, [k]: Number(e.target.value) || 0 });
+  const setV = (k) => (e) => setVals({ ...vals, [k]: e.target.value });
 
   return (
     <Sheet title={entry.name} onClose={onClose}>
