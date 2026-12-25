@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { MEALS, fmt, scale } from '../util.js';
+import NumberInput from './NumberInput.jsx';
 import Sheet from './Sheet.jsx';
 
 export default function EditEntry({ entry, onClose, onChanged }) {
@@ -30,7 +31,7 @@ export default function EditEntry({ entry, onClose, onChanged }) {
     }
   }
 
-  const setV = (k) => (e) => setVals({ ...vals, [k]: e.target.value });
+  const setV = (k) => (v) => setVals({ ...vals, [k]: v });
 
   return (
     <Sheet title={entry.name} onClose={onClose}>
@@ -44,7 +45,7 @@ export default function EditEntry({ entry, onClose, onChanged }) {
       </div>
       <label className="field">
         Menge (g/ml)
-        <input type="number" inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} />
+        <NumberInput value={grams} onChange={setGrams} />
       </label>
       {per100 ? (
         <div className="totals-line">
@@ -57,24 +58,24 @@ export default function EditEntry({ entry, onClose, onChanged }) {
         <div className="grid2">
           <label className="field">
             Kalorien
-            <input type="number" inputMode="decimal" value={vals.kcal} onChange={setV('kcal')} />
+            <NumberInput value={vals.kcal} onChange={setV('kcal')} />
           </label>
           <label className="field">
             Eiweiß (g)
-            <input type="number" inputMode="decimal" value={vals.protein} onChange={setV('protein')} />
+            <NumberInput value={vals.protein} onChange={setV('protein')} />
           </label>
           <label className="field">
             Kohlenhydrate (g)
-            <input type="number" inputMode="decimal" value={vals.carbs} onChange={setV('carbs')} />
+            <NumberInput value={vals.carbs} onChange={setV('carbs')} />
           </label>
           <label className="field">
             Fett (g)
-            <input type="number" inputMode="decimal" value={vals.fat} onChange={setV('fat')} />
+            <NumberInput value={vals.fat} onChange={setV('fat')} />
           </label>
         </div>
       )}
       {error && <p className="error">{error}</p>}
-      <button className="primary wide" onClick={save}>
+      <button className="primary wide" onClick={save} disabled={per100 && entry.amount_g > 0 && !(Number(grams) > 0)}>
         Speichern
       </button>
       <button className="danger wide" onClick={remove}>

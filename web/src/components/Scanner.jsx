@@ -95,10 +95,10 @@ export default function Scanner({ onDetected }) {
         className="row"
         onSubmit={(e) => {
           e.preventDefault();
-          if (/^\d{6,14}$/.test(manual)) onDetected(manual);
+          onDetected(manual);
         }}
       >
-        <input inputMode="numeric" placeholder="Barcode eintippen" value={manual} onChange={(e) => setManual(e.target.value.replace(/\D/g, ''))} />
+        <input inputMode="numeric" placeholder="Barcode eintippen" aria-label="Barcode" pattern="\d{6,14}" title="6 bis 14 Ziffern" required value={manual} onChange={(e) => setManual(e.target.value.replace(/\D/g, ''))} />
         <button className="secondary">Suchen</button>
       </form>
     </div>

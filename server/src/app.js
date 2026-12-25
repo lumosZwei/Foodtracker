@@ -22,12 +22,18 @@ import {
 } from './auth.js';
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LOGIN_MAX = 10; // Fehlversuche pro 15 Minuten
 const OFF_WAIT_MS = 5000; // so lange darf das Nachschlagen die KI-Antwort höchstens aufhalten
 const AI_PER_DAY = 200; // KI-Anfragen pro Nutzer und Tag, schützt das DeepSeek-Guthaben
 const MAX_BATCH = 100;
 const BARCODE_RE = /^\d{6,14}$/;
+
+/** Echtes Datum im Format YYYY-MM-DD, also kein 2026-13-45 */
+function isDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+}
 
 function shiftDate(iso, days) {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -57,7 +63,7 @@ const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v)
 function cleanEntry(body, partial = false) {
   const e = {};
   if (!partial || body.date !== undefined) {
-    if (!DATE_RE.test(body.date || '')) throw new Error('Ungültiges Datum');
+    if (!isDate(body.date || '')) throw new Error('Ungültiges Datum');
     e.date = body.date;
   }
   if (!partial || body.meal !== undefined) {
@@ -107,7 +113,7 @@ const profileView = (u) => {
   return { profile, targets: computeTargets(profile), configured };
 };
 
-const PROFILE_LIMITS = { age: [10, 120, 'Alter'], heightCm: [100, 250, 'Größe'], weightKg: [20, 400, 'Gewicht'] };
+const PROFILE_LIMITS = { age: [10, 120, 'Alter', 'Jahre'], heightCm: [100, 250, 'Größe', 'cm'], weightKg: [20, 400, 'Gewicht', 'kg'] };
 
 export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProducts = searchProducts, fetchProduct = getProduct, parseMeal = parseMealText, readLabel = parseLabel }) {
   const app = new Hono();
@@ -165,6 +171,11 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     );
     return { ...result, items };
   }
+
+  const weightUpsert = (userId, date, kg) => ({
+    sql: 'INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg',
+    params: [userId, date, kg],
+  });
 
   // Neuestes Gewicht ins Profil übernehmen, damit das Kalorienziel mitwandert (auch nach dem Löschen)
   async function syncProfileWeight(userId) {
@@ -379,28 +390,35 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const body = await c.req.json().catch(() => ({}));
     const p = userProfile(c.get('user')).profile;
     if (['male', 'female'].includes(body.sex)) p.sex = body.sex;
-    for (const [k, [min, max, label]] of Object.entries(PROFILE_LIMITS)) {
+    for (const [k, [min, max, label, unit]] of Object.entries(PROFILE_LIMITS)) {
       if (body[k] === undefined) continue;
       const v = Number(body[k]);
-      if (!(v >= min && v <= max)) return c.json({ error: `${label}: ${min} bis ${max}` }, 400);
-      p[k] = v;
+      if (!(v >= min && v <= max)) return c.json({ error: `${label}: ${min} bis ${max} ${unit}` }, 400);
+      p[k] = k === 'weightKg' ? r1(v) : v;
     }
     if (body.activity in ACTIVITY) p.activity = body.activity;
     if (body.goal in GOALS) p.goal = body.goal;
-    if (body.kcalOverride !== undefined) p.kcalOverride = Number(body.kcalOverride) > 0 ? Number(body.kcalOverride) : null;
+    if (body.kcalOverride !== undefined) {
+      const v = Number(body.kcalOverride);
+      if (v !== 0 && !(v >= 500 && v <= 10000)) return c.json({ error: 'Eigenes Kalorienziel: 500 bis 10.000 kcal' }, 400);
+      p.kcalOverride = v || null;
+    }
     if (body.macros) {
       const m = { protein: +body.macros.protein || 0, carbs: +body.macros.carbs || 0, fat: +body.macros.fat || 0 };
       if (Math.min(m.protein, m.carbs, m.fat) < 0 || Math.round(m.protein + m.carbs + m.fat) !== 100) return c.json({ error: 'Makros müssen zusammen 100 % ergeben' }, 400);
       p.macros = m;
     }
-    await db.run('UPDATE users SET profile = ? WHERE id = ?', JSON.stringify(p), uid(c));
+    const writes = [{ sql: 'UPDATE users SET profile = ? WHERE id = ?', params: [JSON.stringify(p), uid(c)] }];
+    // Neues Gewicht auch in den Verlauf, sonst überschreibt es der nächste ältere Eintrag wieder
+    if (body.weightKg !== undefined && isDate(body.date || '')) writes.push(weightUpsert(uid(c), body.date, p.weightKg));
+    await db.batch(writes);
     return c.json({ profile: p, targets: computeTargets(p), configured: true });
   });
 
   // --- Tagebuch ---
   app.get('/api/day/:date', async (c) => {
     const date = c.req.param('date');
-    if (!DATE_RE.test(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
+    if (!isDate(date)) return c.json({ error: 'Ungültiges Datum' }, 400);
     // Gleichzeitig statt nacheinander: jede Abfrage ist auf D1 ein eigener Weg übers Netz
     const [entries, streak, water] = await Promise.all([
       db.all('SELECT * FROM entries WHERE user_id = ? AND date = ? ORDER BY id', uid(c), date),
@@ -415,7 +433,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     const date = c.req.param('date');
     const { ml } = await c.req.json().catch(() => ({}));
     const v = Math.round(Number(ml));
-    if (!DATE_RE.test(date) || !(v >= 0 && v <= 10000)) return c.json({ error: 'Ungültige Eingabe' }, 400);
+    if (!isDate(date) || !(v >= 0 && v <= 10000)) return c.json({ error: 'Ungültige Eingabe' }, 400);
     await db.run(
       'INSERT INTO water (user_id, date, ml) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET ml = excluded.ml',
       uid(c),
@@ -581,7 +599,8 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
     if (!reverse.changes) {
       await db.run('INSERT INTO friends (user_id, friend_id) VALUES (?, ?) ON CONFLICT DO NOTHING', uid(c), other.id);
     }
-    return c.json({ friend: friendView(other), accepted: !!reverse.changes }, 201);
+    const { accepted } = await db.get('SELECT MAX(accepted) AS accepted FROM friends WHERE (user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)', uid(c), other.id, other.id, uid(c));
+    return c.json({ friend: friendView(other), accepted: !!accepted }, 201);
   });
 
   app.post('/api/friends/:id/accept', async (c) => {
@@ -604,7 +623,7 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
   // Rangliste der letzten 7 Tage für dich und deine Freunde
   app.get('/api/friends/leaderboard', async (c) => {
     const me = uid(c);
-    const today = DATE_RE.test(c.req.query('today') || '') ? c.req.query('today') : new Date().toISOString().slice(0, 10);
+    const today = isDate(c.req.query('today') || '') ? c.req.query('today') : new Date().toISOString().slice(0, 10);
     const from = shiftDate(today, -6);
     const users = await db.all(
       `SELECT * FROM users WHERE id = ? OR id IN (
@@ -690,13 +709,9 @@ export function createApp({ db, env = globalThis.process?.env ?? {}, fetchProduc
 
   app.post('/api/weights', async (c) => {
     const { date, kg } = await c.req.json().catch(() => ({}));
-    if (!DATE_RE.test(date || '') || !(Number(kg) > 20 && Number(kg) < 400)) return c.json({ error: 'Ungültige Eingabe' }, 400);
-    await db.run(
-      'INSERT INTO weights (user_id, date, kg) VALUES (?, ?, ?) ON CONFLICT(user_id, date) DO UPDATE SET kg = excluded.kg',
-      uid(c),
-      date,
-      r1(kg)
-    );
+    if (!isDate(date || '')) return c.json({ error: 'Ungültiges Datum' }, 400);
+    if (!(Number(kg) >= 20 && Number(kg) <= 400)) return c.json({ error: 'Gewicht: 20 bis 400 kg' }, 400);
+    await db.batch([weightUpsert(uid(c), date, r1(kg))]);
     await syncProfileWeight(uid(c));
     return c.json({ date, kg: r1(kg) }, 201);
   });

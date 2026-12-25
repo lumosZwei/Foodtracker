@@ -7,7 +7,7 @@ import { computeTargets } from '../src/nutrition.js';
 import { normalizeProduct, getProduct, matchProduct } from '../src/off.js';
 import { parseMealText, sanitizeItems, sanitizeLabel } from '../src/ai.js';
 import { validGtin } from '../../web/src/gtin.js';
-import { rescale } from '../../web/src/util.js';
+import { numText, rescale } from '../../web/src/util.js';
 
 function client(app) {
   let cookie = '';
@@ -446,7 +446,7 @@ test('Sitzung liefert Profil und Ziele gleich mit', async () => {
 
 test('Profil lehnt unmögliche Werte ab', async () => {
   const { req } = setup();
-  for (const body of [{ age: 0 }, { heightCm: 18 }, { weightKg: 'abc' }, { macros: { protein: 150, carbs: -50, fat: 0 } }]) {
+  for (const body of [{ age: 0 }, { heightCm: 18 }, { weightKg: 'abc' }, { kcalOverride: 5 }, { kcalOverride: -100 }, { macros: { protein: 150, carbs: -50, fat: 0 } }]) {
     assert.equal((await req('/api/profile', { method: 'PUT', body })).status, 400);
   }
 });
@@ -542,4 +542,38 @@ test('KI-Endpunkt schlägt Marken nach und übersteht einen Ausfall der Datenban
   const r = await (await req('/api/ai/parse', { method: 'POST', body: { text: 'egal' } })).json();
   assert.deepEqual(r.items.map((i) => i.kcal), [124, 200, 80]);
   assert.deepEqual(asked, ['ehrmann skyr', 'kaputt riegel', 'ehrmann']);
+});
+
+test('Gewicht aus dem Profil steht im Verlauf und überlebt ältere Nachträge', async () => {
+  const { req } = setup();
+  await req('/api/profile', { method: 'PUT', body: { weightKg: 75, date: '2026-12-20' } });
+  await req('/api/weights', { method: 'POST', body: { date: '2026-11-01', kg: 85 } });
+  assert.equal((await (await req('/api/profile')).json()).profile.weightKg, 75);
+  assert.deepEqual(await (await req('/api/weights')).json(), [{ date: '2026-11-01', kg: 85 }, { date: '2026-12-20', kg: 75 }]);
+  // Ohne Gewicht im Formular bleibt der Verlauf unberührt
+  await req('/api/profile', { method: 'PUT', body: { age: 40, date: '2026-12-21' } });
+  assert.equal((await (await req('/api/weights')).json()).length, 2);
+});
+
+test('Unmögliches Datum ist ein Eingabefehler', async () => {
+  const { req } = setup();
+  for (const d of ['2026-13-45', '2026-02-31', 'heute']) assert.equal((await req(`/api/day/${d}`)).status, 400);
+  assert.equal((await req('/api/day/2028-02-29')).status, 200);
+});
+
+test('Zahlenfelder: Komma und Punkt gelten, Buchstaben und Minus nicht', () => {
+  assert.equal(numText('78,5'), '78.5');
+  assert.equal(numText('-1,2,3 kg'), '1.23');
+  assert.equal(numText('1.850', true), '1850');
+});
+
+test('Bestehende Freundschaft gilt beim erneuten Hinzufügen nicht als neue Anfrage', async () => {
+  const { app, req } = setup();
+  await req('/api/admin/users', { method: 'POST', body: { username: 'anna', password: 'annaanna1' } });
+  const anna = client(app);
+  await anna('/api/auth/login', { method: 'POST', body: { username: 'anna', password: 'annaanna1' } });
+  const add = async (r, username) => (await (await r('/api/friends', { method: 'POST', body: { username } })).json()).accepted;
+  assert.equal(await add(req, 'anna'), false);
+  assert.equal(await add(anna, 'lukas'), true);
+  assert.equal(await add(req, 'anna'), true);
 });
