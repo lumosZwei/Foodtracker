@@ -29,10 +29,14 @@ export function formatDay(iso) {
 export const fmt = (n, digits = 0) =>
   (Number(n) || 0).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 
+/** Getippte Zahl als Text mit Punkt: "78,5" -> "78.5". Alles andere fliegt raus, bei `whole` auch Punkt und Komma. */
+export const numText = (raw, whole = false) =>
+  whole ? raw.replace(/\D/g, '') : raw.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./, '$1');
+
 /** Menge eines KI-Vorschlags ändern. Rechnet immer von der ersten Schätzung aus, damit Löschen und Neutippen nichts verfälscht. */
 export function rescale(item, value) {
   const base = item.base ?? item;
-  const f = base.amount_g > 0 && Number(value) > 0 ? Number(value) / base.amount_g : 1;
+  const f = base.amount_g > 0 && value !== '' ? Number(value) / base.amount_g : 1;
   const r1 = (v) => Math.round(v * f * 10) / 10;
   return { ...item, base, amount_g: value, kcal: Math.round(base.kcal * f), protein: r1(base.protein), carbs: r1(base.carbs), fat: r1(base.fat) };
 }

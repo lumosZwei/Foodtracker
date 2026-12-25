@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { fmt } from '../util.js';
+import { fmt, isoDate } from '../util.js';
+import NumberInput from './NumberInput.jsx';
 
 const ACTIVITY = [
   ['sedentary', 'Kaum Bewegung (Bürojob)'],
@@ -18,25 +19,27 @@ const GOALS = [
 ];
 
 export default function Profile({ data, onSaved, onboarding = false }) {
-  const [p, setP] = useState({ ...data.profile, kcalOverride: data.profile.kcalOverride ?? '' });
+  const [p, setP] = useState({
+    ...data.profile,
+    kcalOverride: data.profile.kcalOverride ?? '',
+    ...(onboarding && { age: '', heightCm: '', weightKg: '' }), // selbst ausfüllen statt fremde Vorgaben zu übernehmen
+  });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
-  const set = (k) => (e) => {
+  const setNum = (k) => (v) => {
     setSaved(false);
-    setP({ ...p, [k]: e.target.value });
+    setP({ ...p, [k]: v });
   };
-  const setMacro = (k) => (e) => {
-    setSaved(false);
-    setP({ ...p, macros: { ...p.macros, [k]: Number(e.target.value) || 0 } });
-  };
-  const macroSum = p.macros.protein + p.macros.carbs + p.macros.fat;
+  const set = (k) => (e) => setNum(k)(e.target.value);
+  const setMacro = (k) => (v) => setNum('macros')({ ...p.macros, [k]: v });
+  const macroSum = Number(p.macros.protein) + Number(p.macros.carbs) + Number(p.macros.fat);
 
   async function save(e) {
     e.preventDefault();
     try {
       // Gewicht nur schicken, wenn es hier geändert wurde: der Verlauf kann ein neueres haben
       const weightKg = Number(p.weightKg) === data.profile.weightKg && !onboarding ? undefined : p.weightKg;
-      const r = await api.put('/profile', { ...p, weightKg, kcalOverride: Number(p.kcalOverride) || null });
+      const r = await api.put('/profile', { ...p, weightKg, date: isoDate(), kcalOverride: Number(p.kcalOverride) || null });
       onSaved(r);
       setP({ ...r.profile, kcalOverride: r.profile.kcalOverride ?? '' });
       setSaved(true);
@@ -66,15 +69,15 @@ export default function Profile({ data, onSaved, onboarding = false }) {
           </label>
           <label className="field">
             Alter
-            <input type="number" inputMode="numeric" min="10" max="120" required value={p.age} onChange={set('age')} />
+            <NumberInput inputMode="numeric" required value={p.age} onChange={setNum('age')} placeholder="z. B. 30" />
           </label>
           <label className="field">
             Größe (cm)
-            <input type="number" inputMode="numeric" min="100" max="250" required value={p.heightCm} onChange={set('heightCm')} />
+            <NumberInput required value={p.heightCm} onChange={setNum('heightCm')} placeholder="z. B. 175" />
           </label>
           <label className="field">
             Gewicht (kg)
-            <input type="number" inputMode="decimal" step="0.1" min="20" max="400" required value={p.weightKg} onChange={set('weightKg')} />
+            <NumberInput required value={p.weightKg} onChange={setNum('weightKg')} placeholder="z. B. 70" />
           </label>
         </div>
         <label className="field">
@@ -102,24 +105,24 @@ export default function Profile({ data, onSaved, onboarding = false }) {
           <summary>Erweitert: eigenes Kalorienziel und Makros</summary>
           <label className="field">
             Eigenes Kalorienziel (leer = automatisch)
-            <input type="number" inputMode="numeric" value={p.kcalOverride} onChange={set('kcalOverride')} />
+            <NumberInput inputMode="numeric" value={p.kcalOverride} onChange={setNum('kcalOverride')} />
           </label>
           <div className="grid3">
             <label className="field">
               Eiweiß %
-              <input type="number" value={p.macros.protein} onChange={setMacro('protein')} />
+              <NumberInput inputMode="numeric" value={p.macros.protein} onChange={setMacro('protein')} />
             </label>
             <label className="field">
               Kohlenh. %
-              <input type="number" value={p.macros.carbs} onChange={setMacro('carbs')} />
+              <NumberInput inputMode="numeric" value={p.macros.carbs} onChange={setMacro('carbs')} />
             </label>
             <label className="field">
               Fett %
-              <input type="number" value={p.macros.fat} onChange={setMacro('fat')} />
+              <NumberInput inputMode="numeric" value={p.macros.fat} onChange={setMacro('fat')} />
             </label>
           </div>
-          {macroSum !== 100 && <p className="error small">Summe: {macroSum} % (muss 100 % sein)</p>}
         </details>
+        {macroSum !== 100 && <p className="error small">Makros zusammen: {fmt(macroSum, 1)} % (muss 100 % sein)</p>}
 
         {error && <p className="error">{error}</p>}
         <button className="primary wide" disabled={macroSum !== 100}>

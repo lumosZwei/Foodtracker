@@ -4,6 +4,7 @@ import Icon from './Icon.jsx';
 import { addDays, fmt, isoDate } from '../util.js';
 import { MascotSays } from './Mascot.jsx';
 import { weeklyReview } from '../review.js';
+import NumberInput from './NumberInput.jsx';
 import Friends from './Friends.jsx';
 
 function LineChart({ points, height = 160 }) {
@@ -78,7 +79,7 @@ export default function Progress({ targets, onWeight }) {
   async function addWeight(e) {
     e.preventDefault();
     try {
-      await api.post('/weights', { date, kg: Number(String(kg).replace(',', '.')) });
+      await api.post('/weights', { date, kg: Number(kg) });
       setKg('');
       setError(null);
       load();
@@ -144,7 +145,7 @@ export default function Progress({ targets, onWeight }) {
         <LineChart points={weights.slice(-60)} />
         <form className="row weight-row" onSubmit={addWeight}>
           <input type="date" aria-label="Datum" value={date} max={isoDate()} onChange={(e) => setDate(e.target.value)} />
-          <input type="text" inputMode="decimal" placeholder="kg" aria-label="Gewicht in kg" value={kg} onChange={(e) => setKg(e.target.value)} required />
+          <NumberInput placeholder="kg" aria-label="Gewicht in kg" value={kg} onChange={setKg} required />
           <button className="primary">Speichern</button>
         </form>
         <ul className="list compact">

@@ -7,22 +7,25 @@ function NameForm({ user, onUser }) {
   const [name, setName] = useState(user.displayName);
   const [msg, setMsg] = useState(null);
   return (
-    <form
-      className="row"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        try {
-          const r = await api.put('/account', { displayName: name });
-          onUser(r.user);
-          setMsg('Gespeichert ✓');
-        } catch (err) {
-          setMsg(err.message);
-        }
-      }}
-    >
-      <input value={name} onChange={(e) => { setName(e.target.value); setMsg(null); }} aria-label="Anzeigename" />
-      <button className="secondary">{msg === 'Gespeichert ✓' ? '✓' : 'Ändern'}</button>
-    </form>
+    <>
+      <form
+        className="row"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            const r = await api.put('/account', { displayName: name });
+            onUser(r.user);
+            setMsg('Gespeichert ✓');
+          } catch (err) {
+            setMsg(err.message);
+          }
+        }}
+      >
+        <input value={name} onChange={(e) => { setName(e.target.value); setMsg(null); }} aria-label="Anzeigename" />
+        <button className="secondary">{msg === 'Gespeichert ✓' ? '✓' : 'Ändern'}</button>
+      </form>
+      {msg && msg !== 'Gespeichert ✓' && <p className="error">{msg}</p>}
+    </>
   );
 }
 

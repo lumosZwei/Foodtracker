@@ -8,6 +8,10 @@ export default function Login({ session, onLogin }) {
   const [form, setForm] = useState({ username: '', password: '', password2: '', displayName: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const switchTo = (m) => {
+    setMode(m);
+    setError(null);
+  };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function submit(e) {
@@ -50,10 +54,10 @@ export default function Login({ session, onLogin }) {
 
       {!setup && canRegister && (
         <div className="tabs">
-          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>
+          <button type="button" className={mode === 'login' ? 'active' : ''} onClick={() => switchTo('login')}>
             Anmelden
           </button>
-          <button type="button" className={mode === 'register' ? 'active' : ''} onClick={() => setMode('register')}>
+          <button type="button" className={mode === 'register' ? 'active' : ''} onClick={() => switchTo('register')}>
             Registrieren
           </button>
         </div>
