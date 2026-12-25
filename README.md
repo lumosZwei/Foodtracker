@@ -45,7 +45,7 @@ flowchart LR
 | --- | --- |
 | `web/` | React 19 und Vite, als PWA mit Service Worker |
 | `server/` | [Hono](https://hono.dev) als Cloudflare Worker mit D1. Lokal läuft derselbe Code mit Node.js und SQLite. |
-| `server/test/` | 43 Tests mit dem eingebauten Test-Runner von Node |
+| `server/test/` | 48 Tests mit dem eingebauten Test-Runner von Node |
 | `.github/workflows/` | CI (Tests und Build bei jedem Push) und ein stündlicher Erreichbarkeits-Check |
 
 ## Entscheidungen

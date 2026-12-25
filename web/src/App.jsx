@@ -52,9 +52,9 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const loggedOut = () => {
+  const loggedOut = async () => {
+    await load(); // erst abmelden, sonst lädt das Tagebuch noch ohne Sitzung
     setTab('today');
-    load();
   };
 
   if (error)

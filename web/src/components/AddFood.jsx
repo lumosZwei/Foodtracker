@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Icon from './Icon.jsx';
 import { MEALS, fmt, mealLabel, rescale, scale } from '../util.js';
+import NumberInput from './NumberInput.jsx';
 import Sheet from './Sheet.jsx';
 import { MascotSays } from './Mascot.jsx';
 import { speechSupported, useSpeech } from '../useSpeech.js';
@@ -32,7 +33,7 @@ function PortionPicker({ food, onBack, onAdd }) {
       </p>
       <label className="field">
         Menge (g/ml)
-        <input type="number" inputMode="decimal" min="0" value={grams} onChange={(e) => setGrams(e.target.value)} autoFocus />
+        <NumberInput value={grams} onChange={setGrams} autoFocus />
       </label>
       <div className="chips">
         {presets.map((p) => (
@@ -76,8 +77,7 @@ const pickEntry = ({ name, brand, barcode, amount_g, kcal, protein, carbs, fat, 
 });
 
 /** Ein Feld für alles: Favoriten + Zuletzt, beim Tippen eigene Treffer, KI-Schätzung und Open Food Facts */
-function SearchTab({ aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice, onScan, onManual }) {
-  const [q, setQ] = useState('');
+function SearchTab({ q, setQ, aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice, onScan, onManual }) {
   const [results, setResults] = useState(null);
   const [recent, setRecent] = useState([]);
   const [favs, setFavs] = useState([]);
@@ -356,7 +356,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                   </span>
                 </span>
                 <label className="ai-amount">
-                  <input type="number" inputMode="decimal" min="0" value={it.amount_g ?? ''} onChange={(e) => setAmount(idx, e.target.value)} aria-label={`Menge ${it.name} in Gramm`} />
+                  <NumberInput value={it.amount_g ?? ''} onChange={(v) => setAmount(idx, v)} aria-label={`Menge ${it.name} in Gramm`} />
                   g
                 </label>
                 <strong className="ai-kcal">{fmt(it.kcal)}</strong>
@@ -480,7 +480,7 @@ async function shrinkPhoto(file, max = 1280) {
 
 function ManualTab({ onAdd }) {
   const [f, setF] = useState({ name: '', amount_g: '', kcal: '', protein: '', carbs: '', fat: '' });
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const setNum = (k) => (v) => setF({ ...f, [k]: v });
   return (
     <form
       className="manual"
@@ -499,28 +499,28 @@ function ManualTab({ onAdd }) {
     >
       <label className="field">
         Name
-        <input value={f.name} onChange={set('name')} required autoFocus />
+        <input value={f.name} onChange={(e) => setNum('name')(e.target.value)} required autoFocus />
       </label>
       <div className="grid2">
         <label className="field">
           Menge (g)
-          <input type="number" inputMode="decimal" value={f.amount_g} onChange={set('amount_g')} />
+          <NumberInput value={f.amount_g} onChange={setNum('amount_g')} />
         </label>
         <label className="field">
           Kalorien
-          <input type="number" inputMode="decimal" value={f.kcal} onChange={set('kcal')} required />
+          <NumberInput value={f.kcal} onChange={setNum('kcal')} required />
         </label>
         <label className="field">
           Eiweiß (g)
-          <input type="number" inputMode="decimal" value={f.protein} onChange={set('protein')} />
+          <NumberInput value={f.protein} onChange={setNum('protein')} />
         </label>
         <label className="field">
           Kohlenhydrate (g)
-          <input type="number" inputMode="decimal" value={f.carbs} onChange={set('carbs')} />
+          <NumberInput value={f.carbs} onChange={setNum('carbs')} />
         </label>
         <label className="field">
           Fett (g)
-          <input type="number" inputMode="decimal" value={f.fat} onChange={set('fat')} />
+          <NumberInput value={f.fat} onChange={setNum('fat')} />
         </label>
       </div>
       <button className="primary wide">Hinzufügen</button>
@@ -534,6 +534,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
   const [mode, setMode] = useState(initialMode === 'voice' ? { id: 'ai', voice: true } : { id: initialMode });
   const [meal, setMeal] = useState(initialMeal);
   const [picked, setPicked] = useState(null);
+  const [q, setQ] = useState(''); // hier, damit „Zurück“ die Suche behält
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null); // { text, ids }
 
@@ -609,6 +610,8 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
         <>
           {mode.id === 'search' && (
             <SearchTab
+              q={q}
+              setQ={setQ}
               aiEnabled={aiEnabled}
               meal={meal}
               onPick={(f) => setPicked(f)}
