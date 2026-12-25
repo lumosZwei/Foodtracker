@@ -59,6 +59,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState(null);
   const recRef = useRef(null);
+  const instRef = useRef(null); // eine Instanz für alle Aufnahmen: Safari (iOS) gibt das Mikrofon bei neuen Instanzen oft nicht frei
   const textRef = useRef('');
   const timers = useRef({});
   const onFinalRef = useRef(onFinal);
@@ -71,7 +72,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
 
   const stop = useCallback(() => {
     clearTimers();
-    recRef.current?.stop();
+    recRef.current?.abort(); // Safari beendet bei stop() oft nicht wirklich; der Text steht schon in textRef
   }, []);
 
   const start = useCallback(() => {
@@ -80,7 +81,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
       return;
     }
     if (recRef.current) return; // läuft schon
-    const rec = new Recognition();
+    const rec = (instRef.current ??= new Recognition());
     rec.lang = lang;
     rec.interimResults = true;
     rec.continuous = true; // nicht bei der ersten kurzen Pause abbrechen, wir beenden selbst nach Stille
@@ -91,7 +92,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
 
     const armSilence = (ms = SILENCE_MS) => {
       clearTimeout(timers.current.silence);
-      timers.current.silence = setTimeout(() => rec.stop(), ms);
+      timers.current.silence = setTimeout(() => rec.abort(), ms);
     };
 
     let startedAt = 0;
@@ -99,7 +100,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
     rec.onstart = () => {
       startedAt = Date.now();
       armSilence(FIRST_WORD_MS);
-      timers.current.max = setTimeout(() => rec.stop(), MAX_MS);
+      timers.current.max = setTimeout(() => rec.abort(), MAX_MS);
     };
     rec.onresult = (e) => {
       const { final, full } = buildTranscript(e.results);
@@ -123,6 +124,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
       recRef.current = null;
       const text = textRef.current.trim();
       if (text) onFinalRef.current?.(text);
+      else if (lastError === 'aborted' && startedAt) setError(ERRORS['no-speech']); // unser Stille-Timer
       else if (!lastError && (!startedAt || Date.now() - startedAt < 1500)) {
         // Browser hat sofort und ohne Fehler aufgehört: typisch für Browser ohne funktionierende Spracherkennung
         setError(
@@ -132,14 +134,29 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
     };
 
     recRef.current = rec;
-    try {
-      rec.start();
-      setListening(true);
-      navigator.vibrate?.(30);
-    } catch (err) {
-      recRef.current = null;
-      setError(`Mikrofon konnte nicht starten: ${err.message}`);
-    }
+    const begin = (retry) => {
+      lastError = null;
+      try {
+        rec.start();
+        setListening(true);
+        navigator.vibrate?.(30);
+      } catch (err) {
+        if (retry && err.name === 'InvalidStateError') {
+          // Vorherige Aufnahme läuft im Browser noch nach (Safari): hart beenden und neu starten
+          recRef.current = null; // das onend der alten Aufnahme ignorieren
+          rec.abort();
+          setTimeout(() => {
+            if (recRef.current) return;
+            recRef.current = rec;
+            begin(false);
+          }, 300);
+          return;
+        }
+        recRef.current = null;
+        setError(`Mikrofon konnte nicht starten: ${err.message}`);
+      }
+    };
+    begin(true);
   }, [lang]);
 
   useEffect(
