@@ -15,7 +15,7 @@ function PortionPicker({ food, onBack, onAdd }) {
   const [grams, setGrams] = useState(food.amount_g || food.serving_g || 100);
   const v = scale(food, Number(grams) || 0);
   const presets = [
-    food.serving_g && { label: food.serving_label || `1 Portion (${fmt(food.serving_g)} g)`, g: food.serving_g },
+    food.serving_g && { label: food.serving_label || `1 Portion (${fmt(food.serving_g, 1)} g)`, g: food.serving_g },
     { label: '100 g', g: 100 },
     { label: '50 g', g: 50 },
     { label: '250 g', g: 250 },
@@ -136,7 +136,7 @@ function SearchTab({ q, setQ, aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice
       key: `r-${r.last_id}`,
       food: r,
       name: r.name,
-      sub: [r.brand, r.amount_g ? `${fmt(r.amount_g)} g` : null, `${fmt(r.kcal)} kcal`].filter(Boolean).join(' · '),
+      sub: [r.brand, r.amount_g ? `${fmt(r.amount_g, 1)} g` : null, `${fmt(r.kcal)} kcal`].filter(Boolean).join(' · '),
       items: [pickEntry(r)],
     })),
   ].slice(0, query ? 6 : 20);

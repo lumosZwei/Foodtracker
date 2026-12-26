@@ -27,6 +27,7 @@ function MacroBar({ label, value, target }) {
 const SEEN_KEY = 'bissen:krümel-gesehen';
 
 const GLASS = 250; // ml
+const WATER_MAX = 10000; // ml pro Tag, wie auf dem Server
 
 function WaterCard({ date, ml, target, onChange }) {
   const set = async (v) => {
@@ -34,6 +35,7 @@ function WaterCard({ date, ml, target, onChange }) {
     onChange(next); // sofort anzeigen, Server folgt
     await api.put(`/water/${date}`, { ml: next }).catch(() => onChange(ml)); // fehlgeschlagen: alten Stand zeigen
   };
+  const full = ml + GLASS > WATER_MAX;
   return (
     <section className="card water">
       <div className="water-main">
@@ -48,11 +50,12 @@ function WaterCard({ date, ml, target, onChange }) {
             <span key={i} className={ml >= (i + 1) * GLASS ? 'full' : ''} />
           ))}
         </div>
+        {full && <p className="muted small" role="status">Mehr als {fmt(WATER_MAX / 1000)} l am Tag gehen nicht.</p>}
       </div>
       <button className="water-btn" onClick={() => set(ml - GLASS)} disabled={!ml} aria-label="Ein Glas weniger">
         <Icon name="minus" />
       </button>
-      <button className="water-btn plus" onClick={() => set(ml + GLASS)} aria-label="Ein Glas (250 ml) mehr">
+      <button className="water-btn plus" onClick={() => set(ml + GLASS)} disabled={full} aria-label="Ein Glas (250 ml) mehr">
         <Icon name="plus" />
       </button>
     </section>
@@ -254,7 +257,7 @@ export default function Today({ aiEnabled }) {
                     <span className="entry-name">{e.name}</span>
                     <span className="muted small">
                       {e.source === 'ai' && <span className="badge">KI</span>}
-                      {[e.brand, e.amount_g ? `${fmt(e.amount_g)} g` : null].filter(Boolean).join(' · ')}
+                      {[e.brand, e.amount_g ? `${fmt(e.amount_g, 1)} g` : null].filter(Boolean).join(' · ')}
                     </span>
                   </div>
                   <span className="entry-kcal">{fmt(e.kcal)}</span>

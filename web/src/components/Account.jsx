@@ -15,6 +15,7 @@ function NameForm({ user, onUser }) {
           try {
             const r = await api.put('/account', { displayName: name });
             onUser(r.user);
+            setName(r.user.displayName); // leer gespeichert: wieder der Benutzername
             setMsg('Gespeichert ✓');
           } catch (err) {
             setMsg(err.message);
