@@ -481,7 +481,7 @@ test('KI-Menge ändern: Löschen und Neutippen verfälscht die Nährwerte nicht'
   let it = { name: 'Brötchen', amount_g: 60, kcal: 150, protein: 6, carbs: 26, fat: 2 };
   for (const v of ['6', '', '1', '12', '120']) it = rescale(it, v);
   assert.deepEqual([it.amount_g, it.kcal, it.protein, it.carbs, it.fat], ['120', 300, 12, 52, 4]);
-  assert.equal(rescale(it, '').kcal, 150);
+  for (const v of ['', '0', '.']) assert.equal(rescale(it, v).kcal, 0);
 });
 
 const reply = (content, finish_reason = 'stop') => Response.json({ choices: [{ message: { content }, finish_reason }] });

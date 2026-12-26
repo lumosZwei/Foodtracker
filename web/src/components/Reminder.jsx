@@ -22,7 +22,9 @@ export default function Reminder() {
     try {
       const reg = await navigator.serviceWorker.ready;
       if (on) {
-        if ((await Notification.requestPermission()) !== 'granted') throw new Error('Benachrichtigungen sind für Bissen blockiert. Erlaub sie in den Browser-Einstellungen.');
+        const permission = await Notification.requestPermission();
+        if (permission === 'denied') throw new Error('Benachrichtigungen sind für Bissen blockiert. Erlaub sie in den Browser-Einstellungen.');
+        if (permission !== 'granted') throw new Error('Dafür brauche ich deine Erlaubnis. Schalte die Erinnerung noch mal ein und wähl im Browser „Zulassen“.');
         const { publicKey } = await api.get('/push');
         const s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
         await api.post('/push', { endpoint: s.endpoint, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });

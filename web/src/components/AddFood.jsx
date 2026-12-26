@@ -296,8 +296,10 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
     <>
       {speech.listening && (
         <MascotSays mood="wow" size={64}>
-          Ich höre zu…
-          <span className="bubble-extra">{speech.transcript || 'z. B. „Käsebrot mit Gouda und ein Glas Milch“'}</span>
+          {speech.ready ? 'Ich höre zu…' : 'Moment, das Mikrofon startet…'}
+          <span className="bubble-extra">
+            {speech.ready ? speech.transcript || 'z. B. „Käsebrot mit Gouda und ein Glas Milch“' : 'Fragt dein Browser nach dem Mikrofon, erlaub es bitte.'}
+          </span>
         </MascotSays>
       )}
       {speech.error && <p className="error">{speech.error}</p>}
@@ -371,7 +373,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
           </button>
           <button
             className="primary wide"
-            disabled={!items.length}
+            disabled={!items.length || items.some((i) => (i.base ?? i).amount_g > 0 && !(Number(i.amount_g) > 0))}
             onClick={() =>
               onAddMany(
                 items.map((i) => {

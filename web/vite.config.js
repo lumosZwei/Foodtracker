@@ -25,7 +25,16 @@ export default defineConfig({
         ],
       },
       workbox: {
-        navigateFallbackDenylist: [/^\/api\//],
+        // Seite zuerst aus dem Netz, sonst startet nach einem Deploy noch einmal die alte Version. Offline oder nach 3 s aus dem Cache.
+        navigateFallback: null,
+        directoryIndex: null,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/'),
+            handler: ({ request }) =>
+              Promise.race([fetch(request), new Promise((_, reject) => setTimeout(reject, 3000))]).catch(() => caches.match('/index.html', { ignoreSearch: true })),
+          },
+        ],
         importScripts: ['push-sw.js'], // Erinnerungen
         globPatterns: ['**/*.{js,css,html,svg,png,wasm}', 'assets/figtree-latin-wght-normal*.woff2'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,

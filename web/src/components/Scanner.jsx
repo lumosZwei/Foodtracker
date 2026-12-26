@@ -76,7 +76,9 @@ export default function Scanner({ onDetected }) {
         setError(
           err.name === 'NotAllowedError'
             ? 'Kamerazugriff verweigert. Erlaube die Kamera in den Browser-Einstellungen.'
-            : `Kamera nicht verfügbar (${err.message}). Die Kamera braucht HTTPS.`
+            : err.name === 'NotFoundError'
+              ? 'Keine Kamera gefunden. Tipp den Barcode unten ein.'
+              : `Kamera nicht verfügbar (${err.message}).${window.isSecureContext ? '' : ' Die Kamera braucht HTTPS.'}`
         );
       }
     })();

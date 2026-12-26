@@ -51,7 +51,7 @@ export async function once(key, fn) {
 /** Menge eines KI-Vorschlags ändern. Rechnet immer von der ersten Schätzung aus, damit Löschen und Neutippen nichts verfälscht. */
 export function rescale(item, value) {
   const base = item.base ?? item;
-  const f = base.amount_g > 0 && value !== '' ? Number(value) / base.amount_g : 1;
+  const f = base.amount_g > 0 ? (Number(value) || 0) / base.amount_g : 1;
   const r1 = (v) => Math.round(v * f * 10) / 10;
   return { ...item, base, amount_g: value, kcal: Math.round(base.kcal * f), protein: r1(base.protein), carbs: r1(base.carbs), fat: r1(base.fat) };
 }
