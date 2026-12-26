@@ -58,6 +58,9 @@ export async function computeStreak(db, userId, date) {
   return n;
 }
 
+// Obergrenzen pro Eintrag, fangen Tippfehler ab
+const ENTRY_MAX = { amount_g: [10000, 'Menge', 'g'], kcal: [10000, 'Kalorien', 'kcal'], protein: [2000, 'Eiweiß', 'g'], carbs: [2000, 'Kohlenhydrate', 'g'], fat: [2000, 'Fett', 'g'] };
+
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 function cleanEntry(body, partial = false) {
@@ -90,6 +93,9 @@ function cleanEntry(body, partial = false) {
       if (!Number.isFinite(v) || v < 0) throw new Error(`Ungültiger Wert für ${k}`);
       e[k] = k === 'kcal' ? Math.round(v) : r1(v);
     }
+  }
+  for (const [k, [max, label, unit]] of Object.entries(ENTRY_MAX)) {
+    if (e[k] > max) throw new Error(`${label}: höchstens ${max.toLocaleString('de-DE')} ${unit}`);
   }
   if (body.source !== undefined) e.source = ['manual', 'off', 'ai'].includes(body.source) ? body.source : 'manual';
   return e;

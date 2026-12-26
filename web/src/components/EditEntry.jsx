@@ -11,7 +11,8 @@ export default function EditEntry({ entry, onClose, onChanged }) {
   const [vals, setVals] = useState({ kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat });
   const [error, setError] = useState(null);
 
-  const computed = per100 && Number(grams) > 0 ? scale(entry, Number(grams)) : vals;
+  // Menge unverändert: gespeicherte Werte behalten, Umrechnen über 100 g würde sie runden
+  const computed = per100 && Number(grams) > 0 && Number(grams) !== entry.amount_g ? scale(entry, Number(grams)) : vals;
 
   async function save() {
     try {
@@ -45,7 +46,7 @@ export default function EditEntry({ entry, onClose, onChanged }) {
       </div>
       <label className="field">
         Menge (g/ml)
-        <NumberInput value={grams} onChange={setGrams} />
+        <NumberInput thousands value={grams} onChange={setGrams} />
       </label>
       {per100 ? (
         <div className="totals-line">
@@ -58,7 +59,7 @@ export default function EditEntry({ entry, onClose, onChanged }) {
         <div className="grid2">
           <label className="field">
             Kalorien
-            <NumberInput value={vals.kcal} onChange={setV('kcal')} />
+            <NumberInput thousands value={vals.kcal} onChange={setV('kcal')} />
           </label>
           <label className="field">
             Eiweiß (g)

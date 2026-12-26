@@ -7,7 +7,7 @@ import { computeTargets } from '../src/nutrition.js';
 import { normalizeProduct, getProduct, matchProduct } from '../src/off.js';
 import { parseMealText, sanitizeItems, sanitizeLabel } from '../src/ai.js';
 import { validGtin } from '../../web/src/gtin.js';
-import { numText, rescale } from '../../web/src/util.js';
+import { numText, once, rescale, thousandsText } from '../../web/src/util.js';
 
 function client(app) {
   let cookie = '';
@@ -565,6 +565,23 @@ test('Zahlenfelder: Komma und Punkt gelten, Buchstaben und Minus nicht', () => {
   assert.equal(numText('78,5'), '78.5');
   assert.equal(numText('-1,2,3 kg'), '1.23');
   assert.equal(numText('1.850', true), '1850');
+  for (const [raw, want] of [['1.200', '1200'], ['1,200', '1200'], ['1.5', '1.5'], ['12,25', '12.25'], ['0,125', '0.125']]) assert.equal(thousandsText(raw), want);
+});
+
+test('Doppeltipp führt dieselbe Aktion nur einmal aus', async () => {
+  let n = 0;
+  await Promise.all([once('a', async () => n++), once('a', async () => n++), once('b', async () => n++)]);
+  await once('a', async () => n++); // kurz danach zählt noch als Doppeltipp
+  assert.equal(n, 2);
+});
+
+test('Einträge haben Obergrenzen, auch beim Ändern', async () => {
+  const { req } = setup();
+  const add = (body) => req('/api/entries', { method: 'POST', body: { date: '2026-12-10', meal: 'lunch', name: 'x', kcal: 1, ...body } });
+  assert.deepEqual([await (await add({ kcal: 99999999 })).json(), (await add({ amount_g: 10001 })).status, (await add({ fat: 2001 })).status], [{ error: 'Kalorien: höchstens 10.000 kcal' }, 400, 400]);
+  const ok = await add({ kcal: 10000, amount_g: 10000 });
+  assert.equal(ok.status, 201);
+  assert.equal((await req(`/api/entries/${(await ok.json()).id}`, { method: 'PATCH', body: { kcal: 10001 } })).status, 400);
 });
 
 test('Bestehende Freundschaft gilt beim erneuten Hinzufügen nicht als neue Anfrage', async () => {

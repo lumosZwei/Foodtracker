@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.js';
-import { fmt, scale } from '../util.js';
+import { fmt, once, scale } from '../util.js';
 import Sheet from './Sheet.jsx';
 import { MascotSays } from './Mascot.jsx';
 
@@ -61,7 +61,7 @@ export default function ProteinSnacks({ date, onClose, onAdded }) {
           const v = scale(s, s.portion);
           return (
             <li key={s.name}>
-              <button onClick={() => add(s)}>
+              <button onClick={() => once(`snack:${s.name}`, () => add(s))}>
                 <span className="entry-main">
                   <span className="entry-name">{s.name}</span>
                   <span className="muted small">

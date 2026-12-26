@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Icon from './Icon.jsx';
-import { MEALS, fmt, mealLabel, rescale, scale } from '../util.js';
+import { MEALS, fmt, mealLabel, once, rescale, scale } from '../util.js';
 import NumberInput from './NumberInput.jsx';
 import Sheet from './Sheet.jsx';
 import { MascotSays } from './Mascot.jsx';
@@ -33,7 +33,7 @@ function PortionPicker({ food, onBack, onAdd }) {
       </p>
       <label className="field">
         Menge (g/ml)
-        <NumberInput value={grams} onChange={setGrams} autoFocus />
+        <NumberInput thousands value={grams} onChange={setGrams} autoFocus />
       </label>
       <div className="chips">
         {presets.map((p) => (
@@ -356,7 +356,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                   </span>
                 </span>
                 <label className="ai-amount">
-                  <NumberInput value={it.amount_g ?? ''} onChange={(v) => setAmount(idx, v)} aria-label={`Menge ${it.name} in Gramm`} />
+                  <NumberInput thousands value={it.amount_g ?? ''} onChange={(v) => setAmount(idx, v)} aria-label={`Menge ${it.name} in Gramm`} />
                   g
                 </label>
                 <strong className="ai-kcal">{fmt(it.kcal)}</strong>
@@ -386,7 +386,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                     protein: Number(i.protein) || 0,
                     carbs: Number(i.carbs) || 0,
                     fat: Number(i.fat) || 0,
-                    kcal_100: i.kcal_100 ?? (g ? Math.round((Number(i.kcal) / g) * 100) : null),
+                    kcal_100: i.kcal_100 ?? per100(i.kcal),
                     protein_100: i.protein_100 ?? per100(i.protein),
                     carbs_100: i.carbs_100 ?? per100(i.carbs),
                     fat_100: i.fat_100 ?? per100(i.fat),
@@ -504,11 +504,11 @@ function ManualTab({ onAdd }) {
       <div className="grid2">
         <label className="field">
           Menge (g)
-          <NumberInput value={f.amount_g} onChange={setNum('amount_g')} />
+          <NumberInput thousands value={f.amount_g} onChange={setNum('amount_g')} />
         </label>
         <label className="field">
           Kalorien
-          <NumberInput value={f.kcal} onChange={setNum('kcal')} required />
+          <NumberInput thousands value={f.kcal} onChange={setNum('kcal')} required />
         </label>
         <label className="field">
           Eiweiß (g)
@@ -615,7 +615,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
               aiEnabled={aiEnabled}
               meal={meal}
               onPick={(f) => setPicked(f)}
-              onQuickAdd={quickAdd}
+              onQuickAdd={(entries, name) => once(`quick:${name}`, () => quickAdd(entries, name))}
               onAi={(text, photo) => setMode({ id: 'ai', text, photo })}
               onVoice={() => setMode({ id: 'ai', voice: true })}
               onScan={() => setMode({ id: 'scan' })}

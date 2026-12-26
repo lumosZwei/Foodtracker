@@ -33,6 +33,21 @@ export const fmt = (n, digits = 0) =>
 export const numText = (raw, whole = false) =>
   whole ? raw.replace(/\D/g, '') : raw.replace(/,/g, '.').replace(/[^\d.]/g, '').replace(/(\..*)\./, '$1');
 
+/** Für kcal und Gramm: "1.200" ist hier 1200, denn drei Nachkommastellen ergeben dort keinen Sinn. */
+export const thousandsText = (raw) => numText(raw.replace(/^([1-9]\d{0,2})[.,](\d{3})$/, '$1$2'));
+
+const running = new Set();
+/** Doppeltipp abfangen: dieselbe Aktion läuft erst 500 ms nach ihrem Ende wieder. */
+export async function once(key, fn) {
+  if (running.has(key)) return;
+  running.add(key);
+  try {
+    await fn();
+  } finally {
+    setTimeout(() => running.delete(key), 500);
+  }
+}
+
 /** Menge eines KI-Vorschlags ändern. Rechnet immer von der ersten Schätzung aus, damit Löschen und Neutippen nichts verfälscht. */
 export function rescale(item, value) {
   const base = item.base ?? item;
