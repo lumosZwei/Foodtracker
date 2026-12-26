@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import Icon from './Icon.jsx';
-import { MEALS, fmt, mealLabel, rescale, scale } from '../util.js';
+import { MEALS, fmt, mealLabel, once, rescale, scale } from '../util.js';
 import NumberInput from './NumberInput.jsx';
 import Sheet from './Sheet.jsx';
 import { MascotSays } from './Mascot.jsx';
@@ -15,7 +15,7 @@ function PortionPicker({ food, onBack, onAdd }) {
   const [grams, setGrams] = useState(food.amount_g || food.serving_g || 100);
   const v = scale(food, Number(grams) || 0);
   const presets = [
-    food.serving_g && { label: food.serving_label || `1 Portion (${fmt(food.serving_g)} g)`, g: food.serving_g },
+    food.serving_g && { label: food.serving_label || `1 Portion (${fmt(food.serving_g, 1)} g)`, g: food.serving_g },
     { label: '100 g', g: 100 },
     { label: '50 g', g: 50 },
     { label: '250 g', g: 250 },
@@ -33,7 +33,7 @@ function PortionPicker({ food, onBack, onAdd }) {
       </p>
       <label className="field">
         Menge (g/ml)
-        <NumberInput value={grams} onChange={setGrams} autoFocus />
+        <NumberInput thousands value={grams} onChange={setGrams} autoFocus />
       </label>
       <div className="chips">
         {presets.map((p) => (
@@ -136,7 +136,7 @@ function SearchTab({ q, setQ, aiEnabled, meal, onPick, onQuickAdd, onAi, onVoice
       key: `r-${r.last_id}`,
       food: r,
       name: r.name,
-      sub: [r.brand, r.amount_g ? `${fmt(r.amount_g)} g` : null, `${fmt(r.kcal)} kcal`].filter(Boolean).join(' · '),
+      sub: [r.brand, r.amount_g ? `${fmt(r.amount_g, 1)} g` : null, `${fmt(r.kcal)} kcal`].filter(Boolean).join(' · '),
       items: [pickEntry(r)],
     })),
   ].slice(0, query ? 6 : 20);
@@ -356,7 +356,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                   </span>
                 </span>
                 <label className="ai-amount">
-                  <NumberInput value={it.amount_g ?? ''} onChange={(v) => setAmount(idx, v)} aria-label={`Menge ${it.name} in Gramm`} />
+                  <NumberInput thousands value={it.amount_g ?? ''} onChange={(v) => setAmount(idx, v)} aria-label={`Menge ${it.name} in Gramm`} />
                   g
                 </label>
                 <strong className="ai-kcal">{fmt(it.kcal)}</strong>
@@ -386,7 +386,7 @@ function AiTab({ setMeal, onAddMany, initialText = '', initialPhoto = null, auto
                     protein: Number(i.protein) || 0,
                     carbs: Number(i.carbs) || 0,
                     fat: Number(i.fat) || 0,
-                    kcal_100: i.kcal_100 ?? (g ? Math.round((Number(i.kcal) / g) * 100) : null),
+                    kcal_100: i.kcal_100 ?? per100(i.kcal),
                     protein_100: i.protein_100 ?? per100(i.protein),
                     carbs_100: i.carbs_100 ?? per100(i.carbs),
                     fat_100: i.fat_100 ?? per100(i.fat),
@@ -504,11 +504,11 @@ function ManualTab({ onAdd }) {
       <div className="grid2">
         <label className="field">
           Menge (g)
-          <NumberInput value={f.amount_g} onChange={setNum('amount_g')} />
+          <NumberInput thousands value={f.amount_g} onChange={setNum('amount_g')} />
         </label>
         <label className="field">
           Kalorien
-          <NumberInput value={f.kcal} onChange={setNum('kcal')} required />
+          <NumberInput thousands value={f.kcal} onChange={setNum('kcal')} required />
         </label>
         <label className="field">
           Eiweiß (g)
@@ -615,7 +615,7 @@ export default function AddFood({ date, meal: initialMeal, initialMode = 'search
               aiEnabled={aiEnabled}
               meal={meal}
               onPick={(f) => setPicked(f)}
-              onQuickAdd={quickAdd}
+              onQuickAdd={(entries, name) => once(`quick:${name}`, () => quickAdd(entries, name))}
               onAi={(text, photo) => setMode({ id: 'ai', text, photo })}
               onVoice={() => setMode({ id: 'ai', voice: true })}
               onScan={() => setMode({ id: 'scan' })}
