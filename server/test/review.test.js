@@ -12,7 +12,7 @@ test('Wochenrückblick zählt Tage, Ziel und Vergleich zur Vorwoche', () => {
   ];
   const r = weeklyReview(days, t, '2026-12-13');
   assert.match(r.lines[0], /3 von 7/);
-  assert.match(r.lines[1], /2150 kcal.*2 Tage/);
+  assert.match(r.lines[1], /2\.150 kcal.*2 Tage/);
   assert.match(r.lines[2], /an 2 Tagen/);
   assert.match(r.lines[3], /450 kcal weniger/);
   assert.equal(weeklyReview([], t, '2026-12-13').mood, 'sleepy');

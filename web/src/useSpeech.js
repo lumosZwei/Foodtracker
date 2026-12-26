@@ -56,6 +56,7 @@ export function buildTranscript(results) {
  */
 export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
   const [listening, setListening] = useState(false);
+  const [ready, setReady] = useState(false); // Browser nimmt wirklich auf (Mikrofon erlaubt)
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState(null);
   const recRef = useRef(null);
@@ -88,6 +89,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
     rec.maxAlternatives = 1;
     textRef.current = '';
     setTranscript('');
+    setReady(false);
     setError(null);
 
     const armSilence = (ms = SILENCE_MS) => {
@@ -99,6 +101,7 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
     let lastError = null;
     rec.onstart = () => {
       startedAt = Date.now();
+      setReady(true);
       armSilence(FIRST_WORD_MS);
       timers.current.max = setTimeout(() => rec.abort(), MAX_MS);
     };
@@ -169,5 +172,5 @@ export function useSpeech({ onFinal, lang = 'de-DE' } = {}) {
     []
   );
 
-  return { supported: speechSupported, listening, transcript, error, start, stop };
+  return { supported: speechSupported, listening, ready, transcript, error, start, stop };
 }
